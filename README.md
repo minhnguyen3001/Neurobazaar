@@ -232,7 +232,7 @@ DJANGO_DEBUG=1 python manage.py test
 - [ ] Model and experiment comparison
 - [x] Dataset overview
 - [x] Embedding views
-- [ ] CI
+- [x] CI
 
 ## Contributing
 
