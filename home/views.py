@@ -15,6 +15,8 @@ from pymongo.errors import PyMongoError
 from home.models import Datasets, Datastores, LocalFSDatastores, MongoDBDatastores
 from neurobazaar.services.analysis.calibration import describe_model, summarize_confidence
 from neurobazaar.services.analysis.classification import count_matrix, describe_classes, summarize_model
+from neurobazaar.services.analysis.embedding import (MAX_TSNE_POINTS, color_options, default_color, describe_colors,
+                                                     load_features, project)
 from neurobazaar.services.analysis.loader import InvalidResults, load_results
 from neurobazaar.services.analysis.ood import analyze_method, summarize
 from neurobazaar.services.analysis.overview import (MISSING, correlate, describe_chart, load_table, numeric_columns,
@@ -359,6 +361,33 @@ def dataset_overview(request, dataset_id):
         'other_columns': [column for column in table['columns'] if column['top']],
         'correlation': correlate(table['columns']), 'missing_spellings': MISSING[1:],
     })
+
+@login_required
+def dataset_embedding(request, dataset_id):
+    dataset = get_dataset_or_404(visible_datasets(request.user), dataset_id)
+    context = {'dataset': dataset, 'username': request.user.username}
+    table, problems = read_dataset(dataset, load_features, settings.ANALYSIS_MAX_ROWS, settings.ANALYSIS_MAX_FEATURES,
+                                   settings.ANALYSIS_MAX_CELLS)
+    if problems:
+        return render(request, 'embedding.html', {**context, 'problems': problems})
+
+    method = 'tsne' if request.GET.get('method') == 'tsne' else 'pca'
+    scale = request.GET.get('scale')
+    standardize = scale == 'standard' if scale in ('standard', 'none') else not table['same_scale']
+    options = color_options(table)
+    color = request.GET.get('color')
+    if color not in options:
+        color = default_color(table)
+    context.update({
+        'table': table, 'method': method, 'standardize': standardize, 'color': color, 'color_options': options,
+        'perplexity': request.GET.get('perplexity', ''), 'tsne_points': MAX_TSNE_POINTS,
+    })
+    try:
+        plot = project(table, method, standardize, context['perplexity'])
+    except InvalidResults as e:
+        return render(request, 'embedding.html', {**context, 'plot_problems': e.args})
+    plot['data']['color'] = describe_colors(table, color, plot['kept'])
+    return render(request, 'embedding.html', {**context, 'plot': plot})
 
 @login_required
 def workspaces(request):

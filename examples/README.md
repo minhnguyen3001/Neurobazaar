@@ -30,7 +30,8 @@ A UTF-8, comma-separated CSV file with a header row. It needs the columns of at 
 | `y_true` | classification | The actual class: any text or number. |
 | `y_pred` or `y_pred_<model>` | classification, at least one | The predicted class, one column per model. |
 | `confidence` or `confidence_<model>` | confidence and calibration, optional | The model's probability for the class it predicts, from 0 to 1. `confidence` belongs to `y_pred`, `confidence_<model>` to `y_pred_<model>`. |
-| `sample_id` | nothing | Any text. Not used by the analysis yet. |
+| `emb_<name>` | embedding page, optional | Finite numbers: the features to project. Without them, the page uses the other numeric columns. |
+| `sample_id` | nothing | Any text. The embedding page shows it. |
 
 Other columns are ignored. Missing or invalid labels and scores are reported, never skipped or replaced.
 

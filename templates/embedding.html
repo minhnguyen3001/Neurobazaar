@@ -1,0 +1,165 @@
+{% extends 'base.html' %}
+
+{% block title %}Embedding of {{ dataset.Name }}{% endblock title %}
+{% block nav4 %} d-none {% endblock nav4 %}
+{% block body %}
+
+<!-- Masthead-->
+<header class="masthead analysis-masthead">
+    <div class="container">
+        <h1 class="h2 mb-0">Embedding Explorer</h1>
+        <div class="text-break">{{ dataset.Name }}</div>
+    </div>
+</header>
+
+<main class="container py-4 analysis">
+    <a class="link-dark" href="{% url 'datasets' %}">&larr; Back to datasets</a>
+
+    {% if problems %}
+    <div class="alert alert-danger mt-3" role="alert">
+        <strong>This file cannot be shown.</strong>
+        <ul class="mb-0">
+            {% for problem in problems %}<li class="text-break">{{ problem }}</li>{% endfor %}
+        </ul>
+    </div>
+    <p>Expected: a comma-separated CSV file in UTF-8 encoding with a header row, and at least two numeric feature columns.</p>
+    {% else %}
+
+    <section class="mt-3" aria-labelledby="features-heading">
+        <h2 class="h4" id="features-heading">Features</h2>
+        <p><strong>{{ table.features|length }} feature column{{ table.features|length|pluralize }}</strong>:
+            {% if table.embedded %}every column named <code>emb_*</code>.{% else %}every numeric column that is not an id, a label or a model
+            output, because no column is named <code>emb_*</code>. Check that none of them is a label under another name.{% endif %}</p>
+        <details>
+            <summary>Show the columns</summary>
+            <p class="mt-2 text-break">{{ table.feature_names|join:", " }}</p>
+        </details>
+        <p class="mt-2">{{ table.complete|length }} of {{ table.rows|length }} row{{ table.rows|length|pluralize }}
+            {{ table.complete|length|pluralize:"has,have" }} a finite number in every feature column.</p>
+        {% if table.incomplete %}
+        <div class="alert alert-warning text-break">The other rows are left out, not filled in. Rows without a finite number, per column:
+            {% for column in table.incomplete|slice:":10" %}{{ column.name }} ({{ column.count }}){% if not forloop.last %}, {% endif %}{% endfor %}{% if table.incomplete|length > 10 %}, and more in other columns{% endif %}.</div>
+        {% endif %}
+        {% if plot.constant %}
+        <div class="alert alert-warning text-break">{{ plot.constant|length }} constant feature column{{ plot.constant|length|pluralize }} in the
+            plotted rows: {{ plot.constant|join:", " }}. A constant column does not change the distance between samples, so
+            {{ plot.n_used }} columns are used.</div>
+        {% endif %}
+    </section>
+
+    <section class="mt-5" aria-labelledby="projection-heading">
+        <h2 class="h4" id="projection-heading">{% if method == 'tsne' %}t-SNE{% else %}PCA{% endif %} projection</h2>
+        <form method="get" action="#projection-heading" class="d-flex flex-wrap align-items-end gap-2 mb-2">
+            <div>
+                <label class="form-label mb-1" for="method">Method</label>
+                <select class="form-select" id="method" name="method" autocomplete="off">
+                    <option value="pca">PCA</option>
+                    <option value="tsne"{% if method == 'tsne' %} selected{% endif %}>t-SNE</option>
+                </select>
+            </div>
+            <div>
+                <label class="form-label mb-1" for="scale">Feature scale</label>
+                <select class="form-select" id="scale" name="scale" autocomplete="off">
+                    <option value="standard">Standardized</option>
+                    <option value="none"{% if not standardize %} selected{% endif %}>As in the file</option>
+                </select>
+            </div>
+            <div>
+                <label class="form-label mb-1" for="perplexity">Perplexity (t-SNE only)</label>
+                <input class="form-control" id="perplexity" name="perplexity" inputmode="decimal" autocomplete="off"
+                       placeholder="automatic" value="{{ perplexity }}">
+            </div>
+            <div class="picker">
+                <label class="form-label mb-1" for="color">Color by</label>
+                <select class="form-select" id="color" name="color" autocomplete="off">
+                    {% for key, name in color_options.items %}<option value="{{ key }}"{% if key == color %} selected{% endif %}>{{ name|truncatechars:80 }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary">Update</button>
+        </form>
+        <details class="mb-3">
+            <summary>What the options do</summary>
+            <ul class="mt-2">
+                <li><strong>PCA</strong> shows the two directions in which the samples vary most. <strong>t-SNE</strong> places samples that are
+                    close in feature space close together, and gives the same picture on every visit because its random seed is fixed.</li>
+                <li><strong>Standardized</strong> subtracts the mean of each feature and divides by its standard deviation, so every feature counts
+                    equally. This is the default for general numeric columns, which can have different units: otherwise the one with the
+                    largest numbers decides the picture. For <code>emb_*</code> and <code>pixel_*</code> columns the default is
+                    <strong>as in the file</strong>, because they share one scale and their differences in spread carry information.</li>
+                <li><strong>Perplexity</strong> is roughly how many neighbors t-SNE considers for each sample, from 2 to 100 and at most a third
+                    of the other points. Automatic is 30, or less for small files. Try several values: the picture can change.</li>
+            </ul>
+        </details>
+
+        {% if plot_problems %}
+        <div class="alert alert-danger" role="alert">
+            <strong>There is no projection.</strong>
+            <ul class="mb-0">{% for problem in plot_problems %}<li class="text-break">{{ problem }}</li>{% endfor %}</ul>
+        </div>
+        {% else %}
+        <div class="alert alert-warning"><strong>Read this picture with care.</strong> Two dimensions cannot keep all the distances of
+            {{ plot.n_used }} features: samples that look close may be far apart, and groups that overlap here may be separate.
+            {% if method == 'tsne' %}In t-SNE, the size of a cluster and the distance between clusters have no meaning, and it can show
+            clusters that are not in the data.{% endif %}</div>
+        <p>{% if method == 'tsne' %}Perplexity {{ plot.perplexity }}.{% else %}{% with v=plot.data.variance %}Explained variance ratio:
+            PC1 <strong>{{ v.0|floatformat:4 }}</strong>, PC2 <strong>{{ v.1|floatformat:4 }}</strong>. These are the shares of the total variance
+            that each axis shows. The rest is not visible.{% endwith %}{% endif %}
+            {% if table.complete|length > plot.kept|length %}To keep the page fast, {{ plot.kept|length }} of the
+            {{ table.complete|length }} complete rows are used: a random sample that is the same on every visit.
+            {% if method == 'tsne' %}t-SNE is slow, so its limit is {{ tsne_points }} points.{% endif %}{% endif %}</p>
+        <noscript><div class="alert alert-warning">The plot needs JavaScript.</div></noscript>
+        <div class="row">
+            <div class="col-lg-8">
+                <div class="text-break"><strong id="color-name"></strong></div>
+                <div id="legend" class="d-flex flex-wrap mb-1"></div>
+                <div id="projection"></div>
+                <p class="text-muted small">Both axes have the same scale. Click near a point to inspect it, or use the list.</p>
+            </div>
+            <div class="col-lg-4">
+                <h3 class="h5">Sample</h3>
+                <label class="form-label mb-1" for="sample">Plotted sample</label>
+                <div class="d-flex gap-2 mb-2">
+                    <button type="button" class="btn btn-outline-primary" id="previous" aria-label="Previous sample">&larr;</button>
+                    <select class="form-select" id="sample" autocomplete="off"></select>
+                    <button type="button" class="btn btn-outline-primary" id="next" aria-label="Next sample">&rarr;</button>
+                </div>
+                <p class="text-break mb-2" id="sample-name" aria-live="polite"></p>
+                <div id="image"></div>
+                <h4 class="h6">Nearest neighbors in the original feature space</h4>
+                <p class="small text-muted mb-1">Not in this 2D picture. Euclidean distance over the {{ plot.n_used }}
+                    {% if standardize %}standardized features{% else %}features as in the file{% endif %}, among the plotted samples.</p>
+                <ol id="neighbors" class="small"></ol>
+                <h4 class="h6">Values in the file</h4>
+                {% if plot.hidden_columns %}<p class="small text-muted mb-1">{{ plot.hidden_columns }} feature
+                    column{{ plot.hidden_columns|pluralize:" is,s are" }} not listed, to keep the page small.</p>{% endif %}
+                <div class="values" tabindex="0" role="region" aria-label="Values of the selected sample">
+                    <table class="table table-sm table-striped small mb-0">
+                        <thead><tr><th scope="col">Column</th><th scope="col">Value</th></tr></thead>
+                        <tbody id="values"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </section>
+    {% endif %}
+</main>
+
+{% include 'analysis_style.html' %}
+<style>
+    .picker { max-width: 100%; }
+    .values { max-height: 22rem; overflow: auto; }
+    .values td, .values th { overflow-wrap: anywhere; }
+    #projection svg { cursor: pointer; }
+    #legend span { margin-right: 1rem; overflow-wrap: anywhere; }
+    #legend svg { margin-right: .3rem; vertical-align: -3px; }
+    #image svg { width: 128px; height: 128px; margin-bottom: .25rem; }
+</style>
+
+{% if plot %}
+{{ plot.data|json_script:"embedding-data" }}
+<script src="/static/src/js/analysis_charts.js"></script>
+<script src="/static/src/js/embedding.js"></script>
+{% endif %}
+{% endblock body %}

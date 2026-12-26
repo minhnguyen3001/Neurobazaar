@@ -28,7 +28,8 @@ def load_table(file, max_rows, max_columns, max_cells):
     return read_csv(file, lambda reader: _parse(reader, max_rows, max_columns, max_cells))
 
 
-def _parse(reader, max_rows, max_columns, max_cells):
+def read_rows(reader, max_rows, max_columns, max_cells):
+    """The header, a name for each column that tells it apart, the rows as text, the line each ends at, and the blank lines."""
     header, rows, lines, uneven, blank_lines = None, [], array('q'), [], 0
     for row in reader:
         if not row:
@@ -53,17 +54,30 @@ def _parse(reader, max_rows, max_columns, max_cells):
     if uneven:
         raise InvalidResults(f"{describe_rows(uneven, lines)} with a different number of values than the header.")
 
-    names = Counter(header)
+    counts = Counter(header)
+    return {
+        'header': header,
+        'names': [name if name and counts[name] == 1 else f"{name or 'unnamed'} (column {i + 1})"
+                  for i, name in enumerate(header)],
+        'rows': rows,
+        'lines': lines,
+        'blank_lines': blank_lines,
+    }
+
+
+def _parse(reader, *limits):
+    data = read_rows(reader, *limits)
+    rows = data['rows']
     return {
         'n_rows': len(rows),
         'duplicate_rows': len(rows) - len(set(rows)),
-        'blank_lines': blank_lines,
-        'repeated_names': [name for name, count in names.items() if name and count > 1],
+        'blank_lines': data['blank_lines'],
+        'repeated_names': [name for name, count in Counter(data['header']).items() if name and count > 1],
         'preview': rows[:PREVIEW_ROWS],
         'columns': [{
-            'name': name if name and names[name] == 1 else f"{name or 'unnamed'} (column {i + 1})",
-            **describe_column([row[i] for row in rows], lines),
-        } for i, name in enumerate(header)],
+            'name': name,
+            **describe_column([row[i] for row in rows], data['lines']),
+        } for i, name in enumerate(data['names'])],
     }
 
 
@@ -216,6 +230,13 @@ def describe_chart(column):
     }
 
 
+def sample_rows(total, limit):
+    """Sorted positions of at most limit rows: a random sample that is the same on every visit."""
+    if total <= limit:
+        return np.arange(total)
+    return np.sort(np.random.default_rng(0).choice(total, limit, replace=False))
+
+
 def scatter(a, b):
     """Points of two numeric columns, or None when there is nothing to draw."""
     x, y = complete_rows(a['numbers'], b['numbers'])
@@ -223,9 +244,8 @@ def scatter(a, b):
     if x_bins is None or y_bins is None:
         return None
     total = len(x)
-    if total > MAX_POINTS:
-        kept = np.sort(np.random.default_rng(0).choice(total, MAX_POINTS, replace=False))
-        x, y = x[kept], y[kept]
+    kept = sample_rows(total, MAX_POINTS)
+    x, y = x[kept], y[kept]
     return {
         'x': a['name'], 'y': b['name'], 'total': total,
         'x_range': [x_bins['edges'][0], x_bins['edges'][-1]],

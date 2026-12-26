@@ -23,6 +23,7 @@
 - [Getting Started](#getting-started)
 - [Running the App](#running-the-app)
 - [Exploring a Dataset](#exploring-a-dataset)
+- [Exploring an Embedding](#exploring-an-embedding)
 - [Analyzing OOD Detection Results](#analyzing-ood-detection-results)
 - [Analyzing Classification Results](#analyzing-classification-results)
 - [Building for Production](#building-for-production)
@@ -44,10 +45,9 @@ Works today:
 - **OOD results analysis** of a CSV of detector scores: AUROC, AUPR, FPR at 95% TPR, score histograms, ROC and precision-recall curves, an adjustable threshold and side-by-side method comparison
 - **Classification metrics** of a CSV of true and predicted classes: accuracy, balanced accuracy, macro and weighted precision, recall and F1, per-class metrics, confusion matrices and side-by-side model comparison
 - **Confidence and calibration** of the same models: reliability diagrams, calibration errors, top-label Brier score, confidence of correct and incorrect predictions, and accuracy at confidence thresholds
+- **Embedding explorer** of any CSV file with numeric features: PCA and t-SNE, colored by any column, with the values, image and nearest neighbors of each sample
 - **Dataset storage** on the local filesystem or MongoDB GridFS, with public, private and favorite lists
 - **Experimental trame/VTK histogram apps**, run separately from the web app
-
-Planned: embedding views.
 
 ## Tech Stack
 
@@ -174,6 +174,19 @@ Upload any comma-separated CSV file with a header row on the Datasets page and c
 
 To try it, upload `examples/data/wine.csv` (see [Example data](#example-data)).
 
+## Exploring an Embedding
+
+Click **Embedding** in the row of a CSV file to see its samples in two dimensions. Click a point, or use the list, to see its row, its nearest neighbors in the original feature space and, for square `pixel_0` ... `pixel_N` columns, its image.
+
+- **Features:** the columns named `emb_*`, or without them every numeric column that is not an id, a label or a model output. Rows without a finite number in every feature are left out and counted.
+- **Methods:** PCA (up to 2,000 points) and t-SNE (up to 1,500), with fixed seeds. Larger files are sampled, and the page says so. A file may have up to 2,100 columns and 5,000,000 values.
+- **Feature scale:** features are standardized by default, except `emb_*` and `pixel_*` columns, which already share one scale.
+- **Color:** any column, or correct vs wrong for each `y_pred` column.
+
+A 2D projection distorts high-dimensional distances. In t-SNE, cluster sizes and the distances between clusters have no meaning.
+
+To try it, upload `examples/data/digits_results.csv`.
+
 ## Analyzing OOD Detection Results
 
 1. Save your detector outputs as a CSV file with an `is_ood` column and one `ood_score_<method>` column per detection method. The full format is in [`examples/README.md`](examples/README.md).
@@ -218,7 +231,7 @@ DJANGO_DEBUG=1 python manage.py test
 - [x] Confidence and calibration analysis
 - [ ] Model and experiment comparison
 - [x] Dataset overview
-- [ ] Embedding views
+- [x] Embedding views
 - [ ] CI
 
 ## Contributing
