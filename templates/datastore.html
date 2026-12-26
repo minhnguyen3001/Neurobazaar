@@ -30,7 +30,7 @@
             <form id="databaseForm" method="post">
                 {% csrf_token %}
                 <div class="mb-3">
-                    <label for="database">Add Datastore :</label>
+                    <label class="form-label" for="database">Add Datastore :</label>
                     <select class="form-control" id="database" name="database" onchange="showForm()">
                         <option value="default">Select a Datastore</option>
                         <option value="filesystem">FileSystem</option>
@@ -42,9 +42,9 @@
                 <div id="filesystemForm" class="hidden">
                     <h4>FileSystem Configuration</h4>
                     <div class="mb-3">
-                        <label for="datastore_name">Datastore Name:</label>
+                        <label class="form-label" for="datastore_name">Datastore Name:</label>
                         <input type="text" class="form-control" id="datastore_name" name="datastore_name">
-                        <label for="destination_path">Destination Path:</label>
+                        <label class="form-label" for="destination_path">Destination Path:</label>
                         <input type="text" class="form-control" id="destination_path" name="destination_path">
                     </div>
                     <button type="submit" class="btn btn-primary" name="add_datastore">Add FileSystem</button>
@@ -54,27 +54,27 @@
                 <div id="mongodbForm" class="hidden">
                     <h4>MongoDB Configuration</h4>
                     <div class="mb-3">
-                        <label for="datastore_name_mongo">Datastore Name:</label>
+                        <label class="form-label" for="datastore_name_mongo">Datastore Name:</label>
                         <input type="text" class="form-control" id="datastore_name_mongo" name="datastore_name_mongo">
                     </div>
                     <div class="mb-3">
-                        <label for="username_mongo">Username:</label>
+                        <label class="form-label" for="username_mongo">Username:</label>
                         <input type="text" class="form-control" id="username_mongo" name="username_mongo">
                     </div>
                     <div class="mb-3">
-                        <label for="password_mongo">Password:</label>
+                        <label class="form-label" for="password_mongo">Password:</label>
                         <input type="password" class="form-control" id="password_mongo" name="password_mongo">
                     </div>
                     <div class="mb-3">
-                        <label for="host_mongo">Host:</label>
+                        <label class="form-label" for="host_mongo">Host:</label>
                         <input type="text" class="form-control" id="host_mongo" name="host_mongo">
                     </div>
                     <div class="mb-3">
-                        <label for="port_mongo">Port:</label>
+                        <label class="form-label" for="port_mongo">Port:</label>
                         <input type="text" class="form-control" id="port_mongo" name="port_mongo">
                     </div>
                     <div class="mb-3">
-                        <label for="database_mongo">Database:</label>
+                        <label class="form-label" for="database_mongo">Database:</label>
                         <input type="text" class="form-control" id="database_mongo" name="database_mongo">
                     </div>
                     <button type="submit" class="btn btn-primary" name="add_datastore">Add MongoDB</button>
@@ -286,9 +286,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">Error Deleting Datastore</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 {% if protected_error %}
@@ -299,28 +297,11 @@
     </div>
 </div>
 
-<!-- Script to show the modal if there is a protected_error -->
+{% if protected_error %}
 <script>
-    $(document).ready(function(){
-        {% if protected_error %}
-            $('#errorModal').modal('show');
-        {% endif %}
-    });
+    new bootstrap.Modal('#errorModal').show();
 </script>
-<script>
-    $(document).ready(function() {
-        // Show the modal if there is an error
-        {% if protected_error %}
-            $('#errorModal').modal('show');
-        {% endif %}
-
-        // Manual handler for closing modal
-        $('.close').on('click', function() {
-            $('#errorModal').modal('hide');
-        });
-    });
-</script>
-
+{% endif %}
 <script>
     function submitToggleForm(datastoreId) {
         var formId = 'toggle-form-' + datastoreId;

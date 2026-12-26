@@ -34,14 +34,14 @@
                     </div>
                     <div class="mb-3">
                         <label class="m-2" for="repo">Repository:</label>
-                        <select class="btn btn-outline-primary dropdown-toggle" name="repo" id="repo" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                        <select class="btn btn-outline-primary dropdown-toggle" name="repo" id="repo">
                             <option class="dropdown-item" value="public" selected>Public</option>
                             <option class="dropdown-item" value="private">Private</option>
                         </select>
                     </div>
                     <div class="mb-3">
                         <label class="m-2" for="datastore">Datastore:</label>
-                        <select class="btn btn-outline-primary dropdown-toggle" name="datastore" id="datastore" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                        <select class="btn btn-outline-primary dropdown-toggle" name="datastore" id="datastore">
                             {% for datastore in datastores %}
                                 {% if datastore.Connected %}
                                     <option class="dropdown-item" value="{{ datastore.UUID }}">{{ datastore.Name }} | {{datastore.Type}}</option>
@@ -420,9 +420,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="uploadModalLabel">Status: </h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 {% for message in messages %}
@@ -433,16 +431,7 @@
     </div>
 </div>
 <script>
-    $(document).ready(function(){
-        $('#uploadModal').modal('show');
-    });
+    new bootstrap.Modal('#uploadModal').show();
 </script>
-<script>
-    $(document).ready(function(){
-        $(".close").click(function(){
-            $("#uploadModal").modal('hide');
-        });
-    });
-    </script>
 {% endif %}
 {% endblock body %}

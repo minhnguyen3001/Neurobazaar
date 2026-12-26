@@ -148,19 +148,14 @@
     </div>
 </div>
 
-<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
 <script>
-    $(document).ready(function () {
-        $('#show-login').click(function () {
-            $('#login-form').removeClass('d-none');
-            $('#register-form').addClass('d-none');
+    for (const [button, shown, hidden] of [['show-login', 'login-form', 'register-form'],
+                                           ['show-register', 'register-form', 'login-form']]) {
+        document.getElementById(button).addEventListener('click', () => {
+            document.getElementById(shown).classList.remove('d-none');
+            document.getElementById(hidden).classList.add('d-none');
         });
-
-        $('#show-register').click(function () {
-            $('#register-form').removeClass('d-none');
-            $('#login-form').addClass('d-none');
-        });
-    });
+    }
 </script>
 
 {% endblock %}
