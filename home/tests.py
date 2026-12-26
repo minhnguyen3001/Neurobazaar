@@ -337,10 +337,6 @@ class TemplateTests(AppTestCase):
         for script in html.split('<script')[1:]:
             self.assertNotIn('${alert(1)}', script.split('</script>')[0])
 
-    def test_username_is_escaped_for_javascript(self):
-        self.client.force_login(User.objects.create_user('back\\slash', password=PASSWORD))
-        self.assertContains(self.client.get(reverse('workspaces')), 'back\\u005Cslash')
-
     def test_workspaces_renders_without_vite_build(self):
         self.client.force_login(self.owner)
         with override_settings(VITE_READY=False):

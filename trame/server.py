@@ -1,12 +1,11 @@
 from trame.app import get_server
-from trame.decorators import TrameApp, change
+from trame.decorators import TrameApp, change, trigger
 from trame.widgets import vtk
 import numpy as np
 import vtk as standard_vtk
 import pandas as pd
 from io import BytesIO
 import base64
-import json
 
 @TrameApp()
 class HistogramApp:
@@ -24,8 +23,9 @@ class HistogramApp:
         # Initialize data and states
         self.np_data = np.random.normal(size=1000)
         self.server.state.bins = 5
-        self.server.state.file_input = None
+        self.df = None
         self.server.state.selected_column = None
+        self.server.state.error_message = ""
 
         # Initialize VTK objects
         self.histogram_vtk()
@@ -33,15 +33,10 @@ class HistogramApp:
             self.renderWindow, trame_server=self.server, ref="view"
         )
 
-        # Register WebSocket message handler
-        self.server.websocket_on_message = self.on_message
-
     def histogram_vtk(self):
         """
-        Setup VTK histogram visualization.
+        Setup VTK histogram visualization. on_bins_change fills it when the server starts.
         """
-        self.hist, self.bin_edges = np.histogram(self.np_data, self.server.state.bins)
-
         # Create vtkTable and vtkFloatArray(s)
         self.table = standard_vtk.vtkTable()
         self.arrX = standard_vtk.vtkFloatArray()
@@ -49,11 +44,6 @@ class HistogramApp:
         self.arrY = standard_vtk.vtkFloatArray()
         self.arrY.SetName("Frequency")
 
-        # Populate vtkFloatArray(s) with data
-        for i in range(len(self.hist)):
-            self.arrX.InsertNextValue(self.bin_edges[i])
-            self.arrY.InsertNextValue(self.hist[i])
-                
         # Add vtkFloatArray(s) to vtkTable
         self.table.AddColumn(self.arrX)
         self.table.AddColumn(self.arrY)
@@ -80,16 +70,28 @@ class HistogramApp:
 
     def update_histogram(self, bins):
         """
-        Update the histogram when the bins change.
+        Update the histogram when the bins or the data change.
         """
-        bins = int(bins)
-        self.hist, self.bin_edges = np.histogram(self.np_data, bins=bins)
+        try:
+            self.hist, self.bin_edges = np.histogram(self.np_data, bins=int(bins))
+        except (TypeError, ValueError):  # Text, or a missing or infinite value
+            self.server.state.error_message = (
+                f'Column "{self.server.state.selected_column}" cannot be drawn: it needs numbers only, '
+                "with no missing or infinite values. The chart was not changed."
+            )
+            return
+        self.server.state.error_message = ""
+
+        if len(self.hist) == 1:  # VTK draws a lone bar 0.1 wide, so draw it as two touching halves
+            self.hist = np.repeat(self.hist, 2)
+            self.bin_edges = np.linspace(*self.bin_edges, 3)
 
         self.arrX.Reset()
         self.arrY.Reset()
 
         for i in range(len(self.hist)):
-            self.arrX.InsertNextValue(self.bin_edges[i])
+            # vtkPlotBar centres each bar on its X value
+            self.arrX.InsertNextValue((self.bin_edges[i] + self.bin_edges[i + 1]) / 2)
             self.arrY.InsertNextValue(self.hist[i])
 
         # The chart caches each array's range: without these the axes keep fitting the previous data
@@ -107,75 +109,35 @@ class HistogramApp:
         self.update_histogram(bins)
         print("Changed bins to:", bins)
 
-    @change("file_input")
-    def on_file_input_change(self, file_input, **kwargs):
+    @trigger("load_file")
+    def load_file(self, content):
         """
-        Handler for file input changes.
+        Load a base64-encoded CSV file sent by the browser.
+        A trigger, not a state variable: trame sends state changes to every connected browser.
         """
-        if file_input:
-            print("A file is being uploaded...")
-            try:
-                # Load the CSV data from the 'content' key                
-                content = BytesIO(base64.b64decode(file_input['content']))
-                df = pd.read_csv(content)
+        try:
+            df = pd.read_csv(BytesIO(base64.b64decode(content)))
+        except ValueError:  # Includes pandas' parser errors and undecodable bytes
+            self.server.state.error_message = "This file could not be read as CSV. The chart was not changed."
+            return
+        if df.empty:
+            self.server.state.error_message = "This file has no data rows. The chart was not changed."
+            return
 
-                # Update the dropdown options with the DataFrame columns
-                self.server.state.column_options = df.columns.tolist()
-                print(f"Column options updated: {self.server.state.column_options}")
-
-                # Select the first column by default
-                self.server.state.selected_column = self.server.state.column_options[0] 
-                print(f"Selected column: {self.server.state.selected_column}")
-
-                # Select the column to use
-                self.np_data = df[self.server.state.selected_column].values
-                print(f"Data for selected column: {self.np_data}")
-
-                # Update the histogram with the new data
-                self.update_histogram(self.server.state.bins)
-                print("Histogram updated")
-            except KeyError as e:
-                print(f"KeyError: {e} - Check the structure of file_input and the CSV file.")
-            except Exception as e:
-                print(f"An error occurred (file_input): {e}")
+        self.df = df
+        self.server.state.column_options = df.columns.tolist()
+        # Select the first column by default, and redraw even if the previous file's column had the same name
+        self.server.state.selected_column = self.server.state.column_options[0]
+        self.server.state.dirty("selected_column")
 
     @change("selected_column")
     def on_selected_column_change(self, selected_column, **kwargs):
         """
         Handler for selected column changes.
         """
-        if self.server.state.file_input and selected_column:
-            try:
-                # Load the CSV data from the 'content' key
-                content = base64.b64decode(self.server.state.file_input['content'])
-                df = pd.read_csv(BytesIO(content))
-
-                # Select the column to use
-                self.np_data = df[selected_column].values
-                print(f"Data for selected column: {self.np_data}")
-
-                # Update the histogram with the new data
-                self.update_histogram(self.server.state.bins)
-            except KeyError as e:
-                print(f"KeyError: {e} - Check the structure of the CSV file.")
-            except Exception as e:
-                print(f"An error occurred (selected_column): {e}")
-
-    def on_message(self, websocket, path):
-        """
-        Handle incoming WebSocket messages.
-        """
-        try:
-            msg = websocket.recv()
-            data = json.loads(msg)
-            if data['type'] == 'dataset':
-                datasetname = data['datasetname']
-                datasetDid = data['datasetDid']
-                print(f"Received selected dataset did from client: {datasetDid} for dataset: {datasetname}")
-                # Optionally, update server state
-                self.server.state.datasetDid = datasetDid
-        except json.JSONDecodeError:
-            print("Failed to decode JSON message")
+        if self.df is not None and selected_column in self.df:
+            self.np_data = self.df[selected_column].values
+            self.update_histogram(self.server.state.bins)
 
 if __name__ == "__main__":
     histogram_app = HistogramApp()

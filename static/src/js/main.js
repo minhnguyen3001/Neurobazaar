@@ -133,6 +133,8 @@ client.connect(config).then(() => {
   vueApp.mount('#app');
 }).catch((error) => {
   console.error('Failed to connect:', error);
+  document.querySelector('#app').textContent =
+    'The visualization server is not running. Start it with "python trame/server.py" and reload the page.';
 });
 
 export default {

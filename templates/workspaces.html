@@ -5,9 +5,10 @@
 {% load django_vite %}
 
 <style>
-    /* Vuetify's stylesheet gives buttons the surrounding text colour, which hides these two on the dark navbar */
+    /* Vuetify's stylesheet gives buttons the surrounding text colour, which hides these on their dark backgrounds */
     #mainNav .navbar-toggler { color: var(--bs-navbar-color); }
     #mainNav .btn-outline-warning:not(:hover) { color: var(--bs-btn-color); }
+    .modal-footer .btn { color: var(--bs-btn-color); }
 </style>
 
 <!-- Masthead-->
@@ -84,13 +85,13 @@
 <template id="visualizationOptionsTemplate">
     <h4>Select Visualization Type</h4>
     <div class="form-check">
-        <input class="form-check-input" type="radio" name="visualizationType" id="scatterPlot" value="scatter">
+        <input class="form-check-input" type="radio" name="visualizationType" id="scatterPlot" value="scatter" disabled>
         <label class="form-check-label" for="scatterPlot">
             Scatter Plot
         </label>
     </div>
     <div class="form-check">
-        <input class="form-check-input" type="radio" name="visualizationType" id="histogram" value="histogram">
+        <input class="form-check-input" type="radio" name="visualizationType" id="histogram" value="histogram" checked>
         <label class="form-check-label" for="histogram">
             Histogram
         </label>
@@ -110,6 +111,7 @@
             {% endfor %}
         </select>
     </div>
+    <div class="alert alert-danger d-none" id="visualizationError" role="alert"></div>
 </template>
 
 <!-- Footer-->
@@ -136,23 +138,6 @@
 <script>
     $(document).ready(function()
     {
-        var username = "{{ username|escapejs }}"; // Replace with how your backend provides the username
-
-        // Initialize WebSocket connection to Trame server
-        var ws = new WebSocket('ws://localhost:8080/ws'); // Adjust URL to your Trame server
-
-        ws.onopen = function() {
-            console.log("WebSocket connection established");
-        };
-
-        ws.onmessage = function(event) {
-            console.log("Message from server: ", event.data);
-        };
-
-        ws.onerror = function(error) {
-            console.error("WebSocket error: ", error);
-        };
-
         // Handle Add Workspace button click
         $('.add-visualization').click(function(){
             // Counter for unique workspace IDs
@@ -194,30 +179,42 @@
             $('.modal-body').html(document.getElementById('visualizationOptionsTemplate').content.cloneNode(true));
         });
 
-        // Handle Submit button click
-        $('#submitVisualizationOptions').click(function(){
-            var selectedDatasetname = $('#datasetSelect').val();
-            var visualizationType = $('input[name="visualizationType"]:checked').val();
-            var selectedDatasetDid = $('#datasetSelect option:selected').data('uuid');
-            
-            // Display alert with the collected information
-            alert('Username: ' + username + '\nSelected Visualization Type: ' + visualizationType + '\nSelected Dataset Name: ' + selectedDatasetname + '\nSelected Dataset DID: ' + selectedDatasetDid);
+        function showError(message) {
+            $('#visualizationError').text(message).removeClass('d-none');
+        }
 
-            // Send selected dataset and did to the Trame server
-            if (ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({
-                    type: 'dataset',
-                    datasetname: selectedDatasetname,
-                    datasetDid: selectedDatasetDid,
-                    visualizationType: visualizationType
-                }));
-            } else {
-                console.error('WebSocket connection is not open.');
+        // Downloads the dataset through Django, which checks access, and hands it to the histogram (MyApp.vue)
+        async function loadDataset(option) {
+            var body = new FormData();
+            body.append('download_file', option.dataset.uuid);
+            var response = await fetch("{% url 'datasets' %}", {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}'}, body: body});
+            // A failed download redirects to the datasets page, and an expired session to the login page
+            if (!response.ok || response.redirected) {
+                throw new Error('download failed');
             }
+            var file = new File([await response.blob()], option.value);
+            return !window.dispatchEvent(new CustomEvent('neurobazaar:load-file', {detail: file, cancelable: true}));
+        }
 
-            // Close the modal
-            var modal = bootstrap.Modal.getInstance(document.getElementById('visualizationOptionsModal'));
-            modal.hide();
+        // Handle Submit button click
+        $('#submitVisualizationOptions').click(async function(){
+            var option = document.querySelector('#datasetSelect option:checked');
+            if (!option.value) {
+                showError('Choose a dataset first.');
+                return;
+            }
+            this.disabled = true;
+            try {
+                if (await loadDataset(option)) {
+                    bootstrap.Modal.getInstance(document.getElementById('visualizationOptionsModal')).hide();
+                } else {
+                    showError('The histogram is not running. Start the visualization server and reload the page.');
+                }
+            } catch (error) {
+                showError('The dataset could not be downloaded. It may be unavailable, or you may need to log in again.');
+            } finally {
+                this.disabled = false;
+            }
         });
     });
 </script>
