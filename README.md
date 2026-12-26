@@ -172,7 +172,7 @@ Upload any comma-separated CSV file with a header row on the Datasets page and c
 - Outlier candidates lie more than 1.5 × IQR outside the quartiles. They are values to check, not errors.
 - By default a file may have up to 1,000,000 rows (`NEUROBAZAAR_ANALYSIS_MAX_ROWS`), 100 columns and 5,000,000 values. Larger files are refused, not cut off.
 
-To try it, upload `examples/classification_synthetic.csv` (synthetic data).
+To try it, upload `examples/data/wine.csv` (see [Example data](#example-data)).
 
 ## Analyzing OOD Detection Results
 
@@ -181,15 +181,21 @@ To try it, upload `examples/classification_synthetic.csv` (synthetic data).
 3. Compare the methods by AUROC, AUPR and FPR at 95% TPR. Tick **Higher = ID** for scores such as maximum softmax probability, where a higher value means in-distribution.
 4. Move the threshold slider to see the confusion matrix and the position on the ROC and precision-recall curves.
 
-To try it, upload `examples/ood_scores_synthetic.csv` (synthetic data).
-
 ## Analyzing Classification Results
 
 Upload a CSV file with a `y_true` column and one `y_pred_<model>` column per model, then click **Analyze**. The page compares the models and shows per-class metrics and a confusion matrix for the selected one. A file can hold both OOD and classification columns; classification then uses only the in-distribution rows.
 
 Add a `confidence_<model>` column with the model's probability for its predicted class to also see how well its confidence matches its accuracy. High confidence does not prove that a prediction is correct.
 
-To try it, upload `examples/classification_synthetic.csv` (synthetic data).
+## Example data
+
+The examples are built on your machine from real datasets that ship with scikit-learn:
+
+```bash
+python examples/make_real_examples.py
+```
+
+This writes `examples/data/digits_results.csv` (outputs of two models on handwritten digits, for every analysis) and `examples/data/wine.csv` (wine measurements, for **Explore**). Sources and method are in [`examples/README.md`](examples/README.md).
 
 ## Building for Production
 

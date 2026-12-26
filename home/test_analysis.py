@@ -4,22 +4,18 @@ import os
 from unittest import mock
 
 import numpy as np
-from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from sklearn.metrics import (accuracy_score, average_precision_score, balanced_accuracy_score, brier_score_loss,
                              confusion_matrix, precision_recall_fscore_support, roc_auc_score)
 
 from home import views
+from home.test_examples import classification_only_csv, digits_csv
 from home.tests import AppTestCase
 from neurobazaar.services.analysis.calibration import describe_model, summarize_confidence
 from neurobazaar.services.analysis.classification import count_matrix, describe_classes, summarize_model
 from neurobazaar.services.analysis.loader import InvalidResults, load_results
 from neurobazaar.services.analysis.ood import analyze_method, count_curve, summarize, thin_curve
-
-EXAMPLE = settings.BASE_DIR / 'examples' / 'ood_scores_synthetic.csv'
-CLASSIFICATION_EXAMPLE = EXAMPLE.with_name('classification_synthetic.csv')
-
 
 def summary(labels, scores, inverted=False):
     return summarize(np.array(labels, dtype=bool), np.array(scores, dtype=float), inverted)
@@ -438,7 +434,7 @@ class AnalysisViewTests(AppTestCase):
         return self.client.get(reverse('dataset_analysis', args=[dataset.UUID]), params)
 
     def test_access(self):
-        content = EXAMPLE.read_bytes()
+        content = digits_csv()
         private = self.make_dataset(content=content)
         public = self.make_dataset('public', content=content)
         self.assertEqual(self.get(None, private).status_code, 302)
@@ -447,20 +443,20 @@ class AnalysisViewTests(AppTestCase):
         self.assertEqual(self.get(self.other, public).status_code, 200)
 
     def test_example_renders(self):
-        dataset = self.make_dataset(content=EXAMPLE.read_bytes())
+        dataset = self.make_dataset(content=digits_csv())
         response = self.get(self.owner, dataset, method='ood_score_msp', invert='ood_score_msp')
         self.assertContains(response, 'id="ood-data"')
-        self.assertEqual([m['name'] for m in response.context['methods']], ['ood_score_msp', 'ood_score_energy'])
-        msp, energy = response.context['methods']
+        self.assertEqual([m['name'] for m in response.context['methods']], ['ood_score_msp', 'ood_score_energy', 'ood_score_knn'])
+        msp, energy, _ = response.context['methods']
         self.assertTrue(msp['inverted'] and msp['selected'])
-        self.assertTrue(0.5 < msp['auroc'] < energy['auroc'] < 1)
+        self.assertTrue(0.9 < msp['auroc'] < 1 and 0.9 < energy['auroc'] < 1)
         self.assertEqual(response.context['chart']['method'], 'ood_score_msp')
         # Without the toggle the same scores point the wrong way
         plain = self.get(self.owner, dataset).context['methods'][0]
         self.assertAlmostEqual(plain['auroc'], 1 - msp['auroc'])
 
     def test_unknown_parameters_fall_back_to_the_first_method(self):
-        response = self.get(self.owner, self.make_dataset(content=EXAMPLE.read_bytes()), method='x', invert='y')
+        response = self.get(self.owner, self.make_dataset(content=digits_csv()), method='x', invert='y')
         self.assertEqual(response.context['chart']['method'], 'ood_score_msp')
 
     def test_column_names_are_escaped(self):
@@ -482,7 +478,7 @@ class AnalysisViewTests(AppTestCase):
 
     @override_settings(ANALYSIS_MAX_ROWS=10)
     def test_row_limit_setting(self):
-        self.assertContains(self.get(self.owner, self.make_dataset(content=EXAMPLE.read_bytes())), 'more than 10 rows')
+        self.assertContains(self.get(self.owner, self.make_dataset(content=digits_csv())), 'more than 10 rows')
 
     def test_analyze_button_only_for_csv(self):
         table = self.make_dataset('public', name='Scores.CSV')
@@ -493,12 +489,12 @@ class AnalysisViewTests(AppTestCase):
         self.assertNotContains(response, reverse('dataset_analysis', args=[other.UUID]))
 
     def test_classification_example_renders(self):
-        response = self.get(self.owner, self.make_dataset(content=CLASSIFICATION_EXAMPLE.read_bytes()),
-                            model='y_pred_model_b')
-        self.assertEqual([m['name'] for m in response.context['models']], ['y_pred_model_a', 'y_pred_model_b'])
+        response = self.get(self.owner, self.make_dataset(content=classification_only_csv()),
+                            model='y_pred_forest')
+        self.assertEqual([m['name'] for m in response.context['models']], ['y_pred_logreg', 'y_pred_forest'])
         self.assertTrue(response.context['models'][1]['selected'])
         self.assertContains(response, '<h1 class="h2 mb-0">Results Analysis</h1>', html=True)
-        self.assertContains(response, 'All 400 rows are used')
+        self.assertContains(response, 'All 506 rows are used')
         self.assertContains(response, 'Column is_ood is missing')
         self.assertNotContains(response, 'id="ood-data"')
         self.assertNotContains(response, 'cannot be analyzed')
@@ -535,18 +531,18 @@ class AnalysisViewTests(AppTestCase):
 
     @override_settings(ANALYSIS_MAX_CLASSES=2)
     def test_class_limit_setting(self):
-        response = self.get(self.owner, self.make_dataset(content=CLASSIFICATION_EXAMPLE.read_bytes()))
+        response = self.get(self.owner, self.make_dataset(content=classification_only_csv()))
         self.assertContains(response, 'more than 2 distinct classes')
         self.assertContains(response, 'cannot be analyzed')
 
     def test_confidence_example_renders(self):
-        response = self.get(self.owner, self.make_dataset(content=CLASSIFICATION_EXAMPLE.read_bytes()),
-                            model='y_pred_model_b')
-        a, b = response.context['confidence_models']
-        self.assertEqual((a['name'], a['verdict'], b['selected']), ('y_pred_model_a', 'over-confident', True))
-        self.assertGreater(a['ece'], 2 * b['ece'])
-        self.assertEqual(a['accuracy'], response.context['models'][0]['accuracy'])
-        self.assertEqual(response.context['calibration']['model'], 'y_pred_model_b')
+        response = self.get(self.owner, self.make_dataset(content=classification_only_csv()), model='y_pred_forest')
+        logreg, forest = response.context['confidence_models']
+        # The forest is right far more often than its own probabilities claim
+        self.assertEqual((forest['name'], forest['verdict'], forest['selected']), ('y_pred_forest', 'under-confident', True))
+        self.assertGreater(forest['ece'], 2 * logreg['ece'])
+        self.assertEqual(logreg['accuracy'], response.context['models'][0]['accuracy'])
+        self.assertEqual(response.context['calibration']['model'], 'y_pred_forest')
         self.assertContains(response, 'id="calibration-data"')
         self.assertContains(response, 'does not prove that a prediction is correct')
         self.assertContains(response, '>Reliability bins<')

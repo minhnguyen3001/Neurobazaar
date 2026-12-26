@@ -160,7 +160,9 @@ pyyaml==6.0.4
 scikit-learn==1.10.0
     # via -r requirements.txt
 scipy==1.18.1
-    # via scikit-learn
+    # via
+    #   -r requirements.txt
+    #   scikit-learn
 sortedcontainers==2.4.0
     # via distributed
 sqlparse==0.6.1

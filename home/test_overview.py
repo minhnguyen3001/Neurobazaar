@@ -2,17 +2,14 @@ import io
 import json
 
 import numpy as np
-from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 
+from examples.make_real_examples import wine
 from home.tests import AppTestCase
 from neurobazaar.services.analysis.loader import InvalidResults
 from neurobazaar.services.analysis.overview import (MAX_CORRELATED, MAX_POINTS, correlate, describe_chart, load_table,
                                                     scatter)
-
-EXAMPLE = settings.BASE_DIR / 'examples' / 'classification_synthetic.csv'
-
 
 def load(text, max_rows=100, max_columns=5, max_cells=400):
     content = text if isinstance(text, bytes) else text.encode()
@@ -196,14 +193,13 @@ class OverviewViewTests(AppTestCase):
         self.assertEqual(self.get(self.other, public).status_code, 200)
 
     def test_example_renders(self):
-        response = self.get(self.owner, self.make_dataset(content=EXAMPLE.read_bytes()))
-        self.assertContains(response, '400 rows')
-        self.assertContains(response, '6 columns')
-        self.assertEqual([c['type'] for c in response.context['table']['columns']],
-                         ['text', *['categorical'] * 3, *['numeric'] * 2])
+        response = self.get(self.owner, self.make_dataset(content=wine().to_csv(index=False).encode()))
+        self.assertContains(response, '178 rows')
+        self.assertContains(response, '14 columns')
+        self.assertEqual([c['type'] for c in response.context['table']['columns']], [*['numeric'] * 13, 'categorical'])
         data = response.context['chart_data']
-        self.assertEqual(data['column']['name'], 'confidence_model_a')  # The first numeric column
-        self.assertEqual((data['scatter']['x'], data['scatter']['y']), ('confidence_model_a', 'confidence_model_b'))
+        self.assertEqual(data['column']['name'], 'alcohol')  # The first numeric column
+        self.assertEqual((data['scatter']['x'], data['scatter']['y']), ('alcohol', 'malic_acid'))
 
     def test_selected_columns(self):
         dataset = self.make_dataset(content=b'a,b,c,d\n1,2,x,3\n4,5,x,7\n')

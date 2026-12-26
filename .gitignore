@@ -9,3 +9,4 @@ static/dist
 .env
 
 .mn/
+examples/data/

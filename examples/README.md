@@ -1,22 +1,23 @@
 # Example files
 
-## `ood_scores_synthetic.csv`
+Both files are built from real data by `python examples/make_real_examples.py`, run from the project root. It writes them to `examples/data/`, which is not committed.
 
-**Synthetic data.** The scores are random numbers written by `make_ood_scores.py` with a fixed seed. They do not come from a real model or detector and say nothing about how MSP or energy scores compare in practice.
+## `digits_results.csv`
 
-300 in-distribution (ID) and 100 out-of-distribution (OOD) rows, two score columns:
+Real handwritten digits from the [UCI Optical Recognition of Handwritten Digits](https://archive.ics.uci.edu/dataset/80) data (E. Alpaydin and C. Kaynak, CC BY 4.0), as shipped with scikit-learn: 8x8 images from 43 people.
 
-- `ood_score_energy`: higher means more likely OOD.
-- `ood_score_msp`: like a maximum softmax probability, higher means in-distribution. Tick "Higher = ID" for it on the analysis page.
+Method:
 
-## `classification_synthetic.csv`
+- A logistic regression and a random forest are trained on 60% of the images of digits 0 to 6.
+- The file holds the other 40% of those digits (506 ID rows) and every image of 7, 8 and 9 (533 OOD rows). No model saw a 7, 8 or 9 in training.
+- `ood_score_msp` (logistic regression's highest probability; tick "Higher = ID"), `ood_score_energy` (from its logits) and `ood_score_knn` (distance to the 10th nearest training image).
+- `pixel_0` to `pixel_63` are the raw image, row by row, with values from 0 to 16.
 
-**Synthetic data.** Labels and predictions are random, written by `make_classification.py` with a fixed seed. No real classifier is involved. The confidences are random too, drawn to fit each made-up model.
+The numbers describe these small models on this dataset only. They are not a benchmark of the three OOD methods.
 
-400 rows, four imbalanced classes (240, 100, 45 and 15 samples) and two made-up models:
+## `wine.csv`
 
-- `y_pred_model_a`: good on the large classes, poor on the small ones. `confidence_model_a` is overconfident on purpose.
-- `y_pred_model_b`: similar recall on every class, but lower accuracy overall. `confidence_model_b` is drawn to be well calibrated.
+13 chemical measurements of 178 wines from three cultivars, from the [UCI Wine](https://archive.ics.uci.edu/dataset/109) data (S. Aeberhard and M. Forina, CC BY 4.0), as shipped with scikit-learn.
 
 ## File format
 
