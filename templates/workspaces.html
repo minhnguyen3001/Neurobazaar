@@ -138,37 +138,6 @@
 <script>
     $(document).ready(function()
     {
-        // Handle Add Workspace button click
-        $('.add-visualization').click(function(){
-            // Counter for unique workspace IDs
-            var workspaceCounter = 0;
-
-            // Handle Add Workspace button click
-            $('.add-workspace').click(function(){
-                workspaceCounter++;
-                var newWorkspaceId = 'workspace' + workspaceCounter;
-
-                // Create new workspace tab and content
-                var newWorkspaceTab = $('<li class="nav-item"><a class="nav-link" id="' + newWorkspaceId + '-tab" data-bs-toggle="tab" href="#' + newWorkspaceId + '" role="tab" aria-controls="' + newWorkspaceId + '" aria-selected="false">Workspace ' + workspaceCounter + '<button class="btn-close close-workspace" type="button" aria-label="Close"></button></a></li>');
-                var newWorkspacePane = $('<div class="tab-pane fade" id="' + newWorkspaceId + '" role="tabpanel"></div>');
-
-                // Append new workspace tab and pane
-                $('#workspaceTabs').append(newWorkspaceTab);
-                $('.tab-content').append(newWorkspacePane);
-
-                // Activate new workspace tab
-                $('#' + newWorkspaceId + '-tab').tab('show');
-            }); 
-
-            // Handle Close Workspace button click
-            $(document).on('click', '.close-workspace', function(){
-                var workspaceId = $(this).closest('a').attr('href');
-                $(workspaceId).remove();
-                $(this).closest('li').remove();
-                $('#workspaceTabs a:last').tab('show');
-            });
-        }); 
-
         // Handle Add Visualization button click
         $(document).on('click', '.add-visualization', function(){
             // Show the modal

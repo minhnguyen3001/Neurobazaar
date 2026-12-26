@@ -200,10 +200,12 @@
         transform: translate(-50%, -50%);
         width: max-content; /* left: 50% would otherwise cap it at half the screen */
         max-width: 100%;
+        max-height: 90%; /* leaves overlay below to tap; scrolls on short screens */
+        overflow-y: auto;
         background-color: white;
         padding: 20px;
         box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-        z-index: 1000;
+        z-index: 1031; /* above the fixed navbar, which would cover the top */
     }
 
     .popup-overlay {
@@ -314,47 +316,9 @@
 </script>
 
 <style>
-    .tooltip {
-        position: relative;
-        display: inline-block;
-        border-bottom: 1px dotted black; /* Optional: adds underline to indicate hover state */
-    }
-    
-    .tooltip .tooltiptext {
-        visibility: hidden;
-        width: 120px;
-        background-color: black;
-        color: #fff;
-        text-align: center;
-        border-radius: 6px;
-        padding: 5px 0;
-        position: absolute;
-        z-index: 1;
-        bottom: 125%;
-        left: 50%;
-        margin-left: -60px;
-        opacity: 0;
-        transition: opacity 0.3s;
-    }
-    
-    .tooltip:hover .tooltiptext {
-        visibility: visible;
-        opacity: 1;
-    }    
-
     .cursor-pointer {
         cursor: pointer;
     }
 </style>
-
-<span class="tooltip cursor-pointer" onclick="submitToggleForm('{{ datastore.UUID }}')">
-    <i class="fas fa-check-circle"></i> Connected
-    <span class="tooltiptext">Click to disconnect</span>
-</span>
-<span class="tooltip cursor-pointer" onclick="submitToggleForm('{{ datastore.UUID }}')">
-    <i class="fas fa-times-circle"></i> Disconnected
-    <span class="tooltiptext">Click to connect</span>
-
-
 
 {% endblock body %}
