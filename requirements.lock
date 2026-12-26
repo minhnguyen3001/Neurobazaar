@@ -1,0 +1,229 @@
+aiohappyeyeballs==2.7.1
+    # via aiohttp
+aiohttp==3.14.5
+    # via wslink
+aiosignal==1.4.0
+    # via aiohttp
+asgiref==3.13.0
+    # via django
+attrs==26.1.0
+    # via aiohttp
+awkward==2.15.1
+    # via dask-awkward
+awkward-cpp==59
+    # via awkward
+bokeh==3.10.2
+    # via dask
+boost-histogram==1.8.1
+    # via
+    #   -r requirements.txt
+    #   dask-histogram
+cachetools==8.0.5
+    # via dask-awkward
+click==8.5.1
+    # via
+    #   dask
+    #   distributed
+cloudpickle==3.1.3
+    # via
+    #   dask
+    #   distributed
+    #   joblib
+contourpy==1.4.0
+    # via matplotlib
+cycler==0.12.1
+    # via matplotlib
+dask==2026.11.0
+    # via
+    #   -r requirements.txt
+    #   dask-awkward
+    #   dask-histogram
+    #   distributed
+dask-awkward==2025.3.0
+    # via dask-histogram
+dask-histogram==2026.2.0
+    # via -r requirements.txt
+distributed==2026.11.0
+    # via dask
+django==5.2.20
+    # via
+    #   -c /private/tmp/claude-501/s/114613259886/scratchpad/c.txt
+    #   -r requirements.txt
+    #   django-vite
+django-vite==3.2.0
+    # via -r requirements.txt
+dnspython==2.9.2
+    # via pymongo
+fonttools==4.69.1
+    # via matplotlib
+frozenlist==1.8.0
+    # via
+    #   aiohttp
+    #   aiosignal
+fsspec==2026.9.0
+    # via
+    #   awkward
+    #   dask
+idna==3.22
+    # via yarl
+jinja2==3.1.6
+    # via
+    #   bokeh
+    #   dask
+    #   distributed
+    #   mpld3
+joblib==1.6.0
+    # via scikit-learn
+kiwisolver==1.5.1
+    # via matplotlib
+locket==1.0.0
+    # via
+    #   distributed
+    #   partd
+lz4==4.4.5
+    # via dask
+markupsafe==3.0.4
+    # via jinja2
+matplotlib==3.11.2
+    # via
+    #   -r requirements.txt
+    #   mpld3
+    #   vtk
+more-itertools==11.2.1
+    # via trame-server
+mpld3==0.5.12
+    # via trame-matplotlib
+msgpack==1.2.4
+    # via
+    #   distributed
+    #   wslink
+multidict==7.2.1
+    # via
+    #   aiohttp
+    #   yarl
+narwhals==2.31.0
+    # via
+    #   bokeh
+    #   scikit-learn
+numpy==2.5.5
+    # via
+    #   -r requirements.txt
+    #   awkward
+    #   awkward-cpp
+    #   bokeh
+    #   boost-histogram
+    #   contourpy
+    #   dask
+    #   matplotlib
+    #   pandas
+    #   scikit-learn
+    #   scipy
+packaging==26.4
+    # via
+    #   awkward
+    #   bokeh
+    #   dask
+    #   distributed
+    #   matplotlib
+pandas==3.1.2
+    # via
+    #   -r requirements.txt
+    #   dask
+partd==1.4.2
+    # via dask
+pillow==13.0.0
+    # via
+    #   bokeh
+    #   matplotlib
+propcache==0.5.4
+    # via
+    #   aiohttp
+    #   yarl
+psutil==7.2.2
+    # via distributed
+pyarrow==26.0.1
+    # via dask
+pymongo==4.20.3
+    # via -r requirements.txt
+pyparsing==3.3.3
+    # via matplotlib
+python-dateutil==4.0.0
+    # via
+    #   matplotlib
+    #   pandas
+pyyaml==6.0.4
+    # via
+    #   bokeh
+    #   dask
+    #   distributed
+    #   trame
+scikit-learn==1.10.0
+    # via -r requirements.txt
+scipy==1.18.1
+    # via scikit-learn
+sortedcontainers==2.4.0
+    # via distributed
+sqlparse==0.6.1
+    # via django
+tblib==3.2.2
+    # via distributed
+threadpoolctl==3.8.0
+    # via scikit-learn
+toolz==1.2.0
+    # via
+    #   dask
+    #   distributed
+    #   partd
+tornado==6.6.2
+    # via
+    #   bokeh
+    #   distributed
+trame==4.0.0
+    # via -r requirements.txt
+trame-client==4.1.5
+    # via
+    #   -r requirements.txt
+    #   trame
+    #   trame-components
+    #   trame-matplotlib
+    #   trame-vtk
+    #   trame-vuetify
+trame-common==1.3.1
+    # via
+    #   trame
+    #   trame-client
+    #   trame-server
+trame-components==2.5.0
+    # via -r requirements.txt
+trame-matplotlib==2.0.3
+    # via -r requirements.txt
+trame-server==4.1.3
+    # via
+    #   -r requirements.txt
+    #   trame
+trame-vtk==2.11.17
+    # via -r requirements.txt
+trame-vuetify==3.3.0
+    # via -r requirements.txt
+typing-extensions==4.16.0
+    # via
+    #   aiohttp
+    #   aiosignal
+    #   dask-awkward
+tzdata==2026.6
+    # via
+    #   django
+    #   pandas
+    #   python-dateutil
+vtk==9.7.2
+    # via -r requirements.txt
+wslink==2.7.0
+    # via
+    #   trame
+    #   trame-server
+xyzservices==2026.9.1
+    # via bokeh
+yarl==1.25.1
+    # via aiohttp
+zict==3.0.0
+    # via distributed
