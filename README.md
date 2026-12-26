@@ -1,15 +1,13 @@
 # Neurobazaar (Under development)
 
-**Interactive Data Visualization Tool**
+**Machine learning analysis, evaluation and visualization platform**
 
 ![Status](https://img.shields.io/badge/status-under%20development-yellow)
 [![License: BSD 3-Clause](https://img.shields.io/badge/License-BSD%203--Clause-blue.svg)](LICENSE)
-![Python](https://img.shields.io/badge/Python-3.x-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
 ![Django](https://img.shields.io/badge/Django-backend-092E20?logo=django&logoColor=white)
 ![Vue.js](https://img.shields.io/badge/Vue.js-3-4FC08D?logo=vuedotjs&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-database-47A248?logo=mongodb&logoColor=white)
-
-Neurobazaar is an interactive data visualization platform that combines a Django/MongoDB backend with [Kitware's trame](https://kitware.github.io/trame/) and [VTK](https://vtk.org/) for scalable, browser-based scientific visualization, plus a Vue 3 + Vuetify front end for the application UI.
 
 > ⚠️ **Under active development.** Structure, features, and APIs are still evolving and may change without notice.
 
@@ -24,6 +22,7 @@ Neurobazaar is an interactive data visualization platform that combines a Django
 - [Prerequisites](#prerequisites)
 - [Getting Started](#getting-started)
 - [Running the App](#running-the-app)
+- [Analyzing OOD Detection Results](#analyzing-ood-detection-results)
 - [Building for Production](#building-for-production)
 - [Testing](#testing)
 - [Roadmap](#roadmap)
@@ -33,18 +32,17 @@ Neurobazaar is an interactive data visualization platform that combines a Django
 
 ## About
 
-Neurobazaar pairs a Python/Django backend with the [trame](https://kitware.github.io/trame/) framework and [VTK](https://vtk.org/) to serve interactive, data-driven visualizations straight from Python — no hand-written JavaScript rendering code required. A Vue 3 + Vuetify front end (bundled with Vite) provides the surrounding application shell, while Dask and boost-histogram handle scalable processing of larger-than-memory datasets.
-
-> _Add more project-specific context here — goals, target users, sample datasets, or a link to a live demo._
+Neurobazaar started as a tool for visualizing Out-of-Distribution (OOD) detection scores and is growing into a place to explore datasets, evaluate models and understand their behaviour. It is a Django app with [trame](https://kitware.github.io/trame/)/[VTK](https://vtk.org/) visualizations and a Vue 3 client.
 
 ## Key Capabilities
 
-- **Interactive 3D/2D visualization** rendered through VTK and [vtk.js](https://kitware.github.io/vtk-js/), running directly in the browser
-- **Python-driven visualization apps** via trame — write visualization logic in Python and reactively drive a web UI without a separate hand-rolled frontend for the viz layer
-- **Scalable data processing** with [Dask](https://www.dask.org/) for parallel and out-of-core computation on datasets too large to fit in memory
-- **Fast histogramming** of large datasets using `boost-histogram` and `dask-histogram`
-- **Django + MongoDB backend** for managing application data and state
-- **Modern reactive front end** built with Vue 3, Vuetify 3, and Vite
+Works today:
+
+- **OOD results analysis** of a CSV of detector scores: AUROC, AUPR, FPR at 95% TPR, score histograms, ROC and precision-recall curves, an adjustable threshold and side-by-side method comparison
+- **Dataset storage** on the local filesystem or MongoDB GridFS, with public, private and favorite lists
+- **Experimental trame/VTK histogram apps**, run separately from the web app
+
+Planned: classification metrics, confidence and calibration analysis, dataset exploration, embedding views.
 
 ## Tech Stack
 
@@ -74,16 +72,17 @@ Neurobazaar/
 ├── home/               # Django app
 ├── djangotesting/      # Django app / experiments
 ├── trame/              # trame-based visualization application(s)
-├── vtk/                # VTK source (git submodule → gitlab.kitware.com/vtk/vtk)
+├── vtk/                # Committed copy of the VTK source
 ├── static/src/         # Vue front-end source (bundled by Vite)
 ├── templates/          # Django HTML templates
+├── examples/           # Synthetic example file and the results file format
 ├── Minh/               # Author's working directory
 ├── .mn/                # Project configuration
 ├── manage.py           # Django management entry point
 ├── requirements.txt    # Python dependencies
 ├── package.json        # Frontend (Vue/Vite) dependencies & scripts
 ├── vite.config.js      # Vite build configuration
-├── test_app.py         # Application tests
+├── test_app.py         # Experimental trame histogram app
 ├── .gitmodules         # Git submodule definitions
 └── LICENSE             # BSD 3-Clause license
 ```
@@ -92,26 +91,18 @@ Neurobazaar/
 
 ## Prerequisites
 
-- Python 3.x (a recent 3.10+ release is recommended)
+- Python 3.12 or newer (required by the pinned dependencies)
 - [Node.js and npm](https://nodejs.org/)
-- [MongoDB](https://www.mongodb.com/try/download/community), running locally or accessible remotely
-- [Git](https://git-scm.com/), with submodule support
+- Optional: [MongoDB](https://www.mongodb.com/try/download/community), only for MongoDB datastores
+- [Git](https://git-scm.com/)
 
 ## Getting Started
 
 ### 1. Clone the repository
 
-This repo declares a git submodule for VTK, so clone with `--recurse-submodules`:
-
 ```bash
-git clone --recurse-submodules https://github.com/minhnguyen3001/Neurobazaar.git
+git clone https://github.com/minhnguyen3001/Neurobazaar.git
 cd Neurobazaar
-```
-
-Already cloned without submodules? Pull them in with:
-
-```bash
-git submodule update --init --recursive
 ```
 
 ### 2. Set up the Python backend
@@ -119,8 +110,10 @@ git submodule update --init --recursive
 ```bash
 python -m venv venv
 source venv/bin/activate      # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.lock
 ```
+
+`requirements.lock` pins every package, including indirect dependencies. `requirements.txt` lists only the direct ones.
 
 ### 3. Set up the frontend
 
@@ -166,6 +159,15 @@ npm run dev
 
 Then open `http://127.0.0.1:8000/` in your browser.
 
+## Analyzing OOD Detection Results
+
+1. Save your detector outputs as a CSV file with an `is_ood` column and one `ood_score_<method>` column per detection method. The full format is in [`examples/README.md`](examples/README.md).
+2. Upload the file on the Datasets page and click **Analyze** in its row.
+3. Compare the methods by AUROC, AUPR and FPR at 95% TPR. Tick **Higher = ID** for scores such as maximum softmax probability, where a higher value means in-distribution.
+4. Move the threshold slider to see the confusion matrix and the position on the ROC and precision-recall curves.
+
+To try it, upload `examples/ood_scores_synthetic.csv` (synthetic data).
+
 ## Building for Production
 
 ```bash
@@ -175,26 +177,19 @@ python manage.py collectstatic
 
 ## Testing
 
-Run the backend test suite with Django's test runner:
-
 ```bash
-python manage.py test
-```
-
-`test_app.py` can also be run directly if it's structured as a standalone script:
-
-```bash
-python test_app.py
+DJANGO_DEBUG=1 python manage.py test
 ```
 
 ## Roadmap
 
-- [ ] Pin dependency versions in `requirements.txt` / `package.json` for reproducible installs
-- [x] Document required environment variables and MongoDB configuration
-- [ ] Double check `.gitmodules` — the `trame-tutorial` entry has no `path` set, which may prevent it from checking out correctly
-- [ ] Add screenshots and usage examples to this README
-- [ ] Add automated tests and CI
-- [ ] Stabilize app structure and public API
+- [x] Pinned dependencies and lockfile
+- [x] OOD results analysis
+- [ ] Classification metrics and confusion matrices
+- [ ] Confidence and calibration analysis
+- [ ] Model and experiment comparison
+- [ ] Dataset exploration and embedding views
+- [ ] CI
 
 ## Contributing
 

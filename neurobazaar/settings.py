@@ -101,6 +101,10 @@ DATASTORE = {
 # Largest dataset upload accepted
 MAX_UPLOAD_BYTES = int(os.environ.get('NEUROBAZAAR_MAX_UPLOAD_MB') or 100) * 1024 * 1024
 
+# Largest results file the analysis page reads
+ANALYSIS_MAX_ROWS = int(os.environ.get('NEUROBAZAAR_ANALYSIS_MAX_ROWS') or 1_000_000)
+ANALYSIS_MAX_METHODS = 20
+
 # Password validation
 # https://docs.djangoproject.com/en/1.11/ref/settings/#auth-password-validators
 

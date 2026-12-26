@@ -13,6 +13,8 @@ from django.db.models import F, Q
 from django.db.models.deletion import ProtectedError
 from pymongo.errors import PyMongoError
 from home.models import Datasets, Datastores, LocalFSDatastores, MongoDBDatastores
+from neurobazaar.services.analysis.loader import InvalidResults, load_ood_results
+from neurobazaar.services.analysis.ood import analyze_method, summarize
 from neurobazaar.services.datastorage.datastore_manager import getDataStoreManager
 
 # Create your views here.
@@ -166,6 +168,20 @@ def get_dataset_or_404(queryset, dataset_id):
     except (Datasets.DoesNotExist, ValidationError):  # ValidationError: malformed UUID
         raise Http404("Dataset not found")
 
+def open_dataset(dataset):
+    """Returns (file, None), or (None, the reason it cannot be opened)."""
+    datastore = getDataStoreManager().getDatastore(str(dataset.Datastore_UUID_id))
+    if datastore is None:
+        return None, f"The datastore holding {dataset.Name} is not available."
+    try:
+        file_obj = datastore.getDataset(str(dataset.UUID))
+    except (OSError, PyMongoError):
+        logging.exception("Reading a dataset failed")
+        return None, f"File {dataset.Name} could not be read."
+    if file_obj is None:
+        return None, f"File {dataset.Name} not found."
+    return file_obj, None
+
 def upload_dataset(request):
     """Stores the posted file, or returns the reason it was refused."""
     start_time = time.time()
@@ -225,18 +241,9 @@ def datasets(request):
         # Handling download action
         elif 'download_file' in request.POST:
             dataset = get_dataset_or_404(visible, request.POST['download_file'])
-            datastore = getDataStoreManager().getDatastore(str(dataset.Datastore_UUID_id))
-            if datastore is None:
-                messages.error(request, f"The datastore holding {dataset.Name} is not available.")
-                return redirect('datasets')
-            try:
-                file_obj = datastore.getDataset(str(dataset.UUID))
-            except (OSError, PyMongoError):
-                logging.exception("Dataset download failed")
-                messages.error(request, f"File {dataset.Name} could not be read.")
-                return redirect('datasets')
-            if file_obj is None:
-                messages.info(request, f"File {dataset.Name} not found.")
+            file_obj, error = open_dataset(dataset)
+            if error:
+                messages.error(request, error)
                 return redirect('datasets')
             return FileResponse(file_obj, as_attachment=True, filename=dataset.Name)
 
@@ -256,6 +263,31 @@ def datasets(request):
     }
 
     return render(request, 'datasets.html', context)
+
+@login_required
+def dataset_analysis(request, dataset_id):
+    dataset = get_dataset_or_404(visible_datasets(request.user), dataset_id)
+    context = {'dataset': dataset, 'username': request.user.username}
+    file_obj, error = open_dataset(dataset)
+    if error:
+        return render(request, 'analysis.html', {**context, 'problems': [error]})
+    # shortcut: the file is parsed again on every request, cache the arrays when large files feel slow
+    try:
+        is_ood, scores = load_ood_results(file_obj, settings.ANALYSIS_MAX_ROWS, settings.ANALYSIS_MAX_METHODS)
+    except InvalidResults as e:
+        return render(request, 'analysis.html', {**context, 'problems': e.args})
+    except (OSError, PyMongoError):
+        logging.exception("Reading a dataset failed")
+        return render(request, 'analysis.html', {**context, 'problems': [f"File {dataset.Name} could not be read."]})
+
+    inverted = request.GET.getlist('invert')
+    selected = request.GET.get('method')
+    if selected not in scores:
+        selected = next(iter(scores))
+    methods = [{'name': name, 'inverted': name in inverted, 'selected': name == selected,
+                **summarize(is_ood, values, name in inverted)} for name, values in scores.items()]
+    chart = {'method': selected, **analyze_method(is_ood, scores[selected], selected in inverted)}
+    return render(request, 'analysis.html', {**context, 'methods': methods, 'chart': chart})
 
 @login_required
 def workspaces(request):

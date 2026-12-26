@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+
+{% block title %}Analysis of {{ dataset.Name }}{% endblock title %}
+{% block nav4 %} d-none {% endblock nav4 %}
+{% block body %}
+
+<!-- Masthead-->
+<header class="masthead analysis-masthead">
+    <div class="container">
+        <h1 class="h2 mb-0">OOD Results Analysis</h1>
+        <div class="text-break">{{ dataset.Name }}</div>
+    </div>
+</header>
+
+<main class="container py-4 analysis">
+    <a class="link-dark" href="{% url 'datasets' %}">&larr; Back to datasets</a>
+
+    {% if problems %}
+    <div class="alert alert-danger mt-3" role="alert">
+        <strong>This file cannot be analyzed.</strong>
+        <ul class="mb-0">
+            {% for problem in problems %}<li class="text-break">{{ problem }}</li>{% endfor %}
+        </ul>
+    </div>
+    <p>Expected: a CSV file with an <code>is_ood</code> column (0/1, true/false or id/ood) and one or more
+        numeric columns named <code>ood_score</code> or <code>ood_score_&lt;method&gt;</code>.</p>
+    {% else %}
+
+    <section class="mt-3" aria-labelledby="comparison-heading">
+        <h2 class="h4" id="comparison-heading">Method comparison</h2>
+        {% with first=methods.0 %}
+        <p>{{ first.n_id }} ID samples and {{ first.n_ood }} OOD samples. OOD prevalence: {{ first.prevalence|floatformat:4 }}
+            (the AUPR-out of a random detector).</p>
+        {% endwith %}
+        <form method="get">
+            <div class="table-responsive">
+                <table class="table table-striped align-middle">
+                    <thead>
+                        <tr>
+                            <th scope="col">Show charts</th>
+                            <th scope="col">Method</th>
+                            <th scope="col">Higher = ID</th>
+                            <th scope="col" class="text-end">AUROC &uarr;</th>
+                            <th scope="col" class="text-end">AUPR-out &uarr;</th>
+                            <th scope="col" class="text-end">AUPR-in &uarr;</th>
+                            <th scope="col" class="text-end">FPR at 95% TPR &darr;</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for method in methods %}
+                        <tr>
+                            <td><input type="radio" name="method" value="{{ method.name }}" autocomplete="off"
+                                       aria-label="Show charts for {{ method.name }}" {% if method.selected %}checked{% endif %}></td>
+                            <th scope="row" class="text-break">{{ method.name }}</th>
+                            <td><input type="checkbox" name="invert" value="{{ method.name }}" autocomplete="off"
+                                       aria-label="Higher {{ method.name }} means in-distribution" {% if method.inverted %}checked{% endif %}></td>
+                            <td class="text-end">{{ method.auroc|floatformat:4 }}
+                                {% if method.auroc < 0.5 %}<div class="small text-danger">Below 0.5: check the direction</div>{% endif %}</td>
+                            <td class="text-end">{{ method.aupr_out|floatformat:4 }}</td>
+                            <td class="text-end">{{ method.aupr_in|floatformat:4 }}</td>
+                            <td class="text-end">{{ method.fpr95|floatformat:4 }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <button type="submit" class="btn btn-primary">Update</button>
+            <span class="text-muted ms-2">Tick &ldquo;Higher = ID&rdquo; for scores such as maximum softmax probability.</span>
+        </form>
+        <details class="mt-3">
+            <summary>How the metrics are defined</summary>
+            <ul class="mt-2">
+                <li>OOD is the positive class. A sample is flagged as OOD when its score &ge; the threshold
+                    (score &le; the threshold when &ldquo;Higher = ID&rdquo; is ticked).</li>
+                <li><strong>TPR</strong> (recall): share of OOD samples that are flagged. <strong>FPR</strong>: share of ID samples
+                    that are flagged. <strong>Precision</strong>: share of flagged samples that are OOD.</li>
+                <li><strong>AUROC</strong>: probability that a random OOD sample ranks above a random ID sample, ties counting half.
+                    0.5 is random.</li>
+                <li><strong>AUPR-out</strong>: average precision with OOD as the positive class.
+                    <strong>AUPR-in</strong>: average precision with ID as the positive class and negated scores.
+                    Both are the sum of (change in recall &times; precision) over the thresholds, without interpolation.</li>
+                <li>AUPR depends on the class balance, so do not compare it between files with a different OOD prevalence.</li>
+                <li><strong>FPR at 95% TPR</strong>: the smallest FPR among the actual score thresholds with TPR &ge; 0.95,
+                    without interpolation.</li>
+            </ul>
+        </details>
+    </section>
+
+    <section class="mt-5" aria-labelledby="charts-heading">
+        <h2 class="h4 text-break" id="charts-heading">{{ chart.method }}</h2>
+        <noscript><div class="alert alert-warning">The charts need JavaScript.</div></noscript>
+
+        <div class="row align-items-center">
+            <div class="col-lg-6">
+                <label for="threshold" class="form-label">Decision threshold</label>
+                <input type="range" class="form-range" id="threshold" min="0" step="1" autocomplete="off">
+                <p class="mb-1">Flag as OOD when <strong id="rule"></strong></p>
+                <p class="text-muted small">Starts at the 95% TPR threshold.
+                    {% if chart.omitted %}To keep the page fast, the slider and curves leave out {{ chart.omitted }}
+                    thresholds. The counts shown are exact, and the metrics above use every threshold.{% endif %}</p>
+            </div>
+            <div class="col-lg-6">
+                <table class="table table-bordered text-center mb-2">
+                    <caption class="caption-top">Confusion matrix at this threshold</caption>
+                    <thead>
+                        <tr><td></td><th scope="col">Flagged as OOD</th><th scope="col">Accepted as ID</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">Actual OOD</th><td>TP <strong id="tp"></strong></td><td>FN <strong id="fn"></strong></td></tr>
+                        <tr><th scope="row">Actual ID</th><td>FP <strong id="fp"></strong></td><td>TN <strong id="tn"></strong></td></tr>
+                    </tbody>
+                </table>
+                <p>TPR <strong id="tpr"></strong> &middot; FPR <strong id="fpr"></strong> &middot; Precision <strong id="precision"></strong></p>
+            </div>
+        </div>
+
+        <h3 class="h5 mt-3">Score distribution</h3>
+        <div id="histogram"></div>
+        <div class="row">
+            <div class="col-lg-6">
+                <h3 class="h5 mt-3">ROC curve</h3>
+                <div id="roc"></div>
+            </div>
+            <div class="col-lg-6">
+                <h3 class="h5 mt-3">Precision-recall curve</h3>
+                <div id="pr"></div>
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    <section class="mt-5" aria-labelledby="available-heading">
+        <h2 class="h4" id="available-heading">Analyses for this file</h2>
+        <ul>
+            {% if problems %}
+            <li><strong>OOD detection:</strong> unavailable, see the problems above.</li>
+            {% else %}
+            <li><strong>OOD detection:</strong> available, shown above.</li>
+            {% endif %}
+            <li><strong>Classification metrics:</strong> not implemented yet.</li>
+            <li><strong>Confidence and calibration:</strong> not implemented yet.</li>
+            <li><strong>Embeddings:</strong> not implemented yet.</li>
+        </ul>
+    </section>
+</main>
+
+<style>
+    header.analysis-masthead { padding-top: 8rem; padding-bottom: 2rem; }
+    .analysis section { padding: 0; }
+    .chart { display: block; width: 100%; height: auto; }
+    #histogram { overflow-x: auto; }
+    #histogram .chart { min-width: 700px; }
+    .chart text { font-size: 12px; fill: #495057; }
+    .chart .hit { fill: transparent; }
+    .chart .hit:hover { fill: rgba(0, 0, 0, .08); }
+</style>
+
+{% if chart %}
+{{ chart|json_script:"ood-data" }}
+<script src="/static/src/js/ood_analysis.js"></script>
+{% endif %}
+{% endblock body %}

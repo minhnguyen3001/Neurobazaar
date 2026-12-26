@@ -8,5 +8,6 @@ urlpatterns = [
     path('logout', views.logoutUser, name='logout'),
     path('workspaces/', views.workspaces, name='workspaces'),
     path('datasets/', views.datasets, name='datasets'),
+    path('datasets/<uuid:dataset_id>/analysis/', views.dataset_analysis, name='dataset_analysis'),
     path('datastore/', views.datastore, name='datastore'),
 ]
