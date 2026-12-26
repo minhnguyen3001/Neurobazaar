@@ -54,13 +54,13 @@ def thin_curve(tp, fp, keep):
     return np.union1d(steps, [keep])
 
 
-def histogram(is_ood, scores):
-    """Per-class density over shared bins, or None when the score range is too extreme to bin."""
+def histogram(groups):
+    """Density of each named group of values over shared bins, or None when their range is too extreme to bin."""
     try:
         with np.errstate(all='ignore'):
-            edges = np.histogram_bin_edges(scores, BINS)
+            edges = np.histogram_bin_edges(np.concatenate(list(groups.values())), BINS)
             result = {'edges': edges.tolist()}
-            for name, group in (('id', scores[~is_ood]), ('ood', scores[is_ood])):
+            for name, group in groups.items():
                 count = np.histogram(group, edges)[0]
                 density = count / len(group) / np.diff(edges)
                 if not np.isfinite(density).all():
@@ -87,5 +87,5 @@ def analyze_method(is_ood, scores, inverted):
         },
         'start': int(np.searchsorted(kept, start)),
         'omitted': len(tp) - len(kept),
-        'histogram': histogram(is_ood, scores),
+        'histogram': histogram({'id': scores[~is_ood], 'ood': scores[is_ood]}),
     }

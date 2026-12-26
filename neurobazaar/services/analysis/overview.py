@@ -100,11 +100,17 @@ def infer_type(counts, present, n_numbers):
     return 'categorical' if len(counts) <= min(MAX_CATEGORIES, present / 2) else 'text'
 
 
-def describe_column(values, lines):
-    """One column of text. numbers has a float per row, NaN where there is none, and is None unless numeric."""
+def count_present(values):
+    """How often each text appears, without the missing values."""
     counts = Counter(values)
     for text in [text for text in counts if text.strip().lower() in MISSING]:
         del counts[text]
+    return counts
+
+
+def describe_column(values, lines):
+    """One column of text. numbers has a float per row, NaN where there is none, and is None unless numeric."""
+    counts = count_present(values)
     present = counts.total()
     parsed = {text: number for text in counts if not np.isnan(number := parse_score(text))}
     n_numbers = sum(counts[text] for text in parsed)
