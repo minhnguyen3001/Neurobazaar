@@ -10,3 +10,4 @@ static/dist
 
 .mn/
 examples/data/
+vtk/

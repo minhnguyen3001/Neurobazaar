@@ -99,7 +99,6 @@ static/src/         chart scripts and the Vue client
 trame/              experimental trame/VTK apps
 examples/           builds the example files from real data
 docs/               how to use each page
-vtk/                committed copy of the VTK source
 Minh/, djangotesting/   experiments
 ```
 

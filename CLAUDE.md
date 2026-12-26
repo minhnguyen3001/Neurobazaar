@@ -2,7 +2,7 @@
 
 ML analysis, evaluation and visualization platform. Django app (`neurobazaar/`, `home/`, `templates/`), trame/VTK visualizations (`trame/`, `static/src/`). OOD detection analysis is a first-class feature, not the only one.
 
-`vtk/` and `.mn/` are third-party code and a virtual environment; `Minh/` and `djangotesting/` are experiments. Leave them out of searches and changes unless the task is about them.
+`vtk/` and `.mn/` are untracked local copies of third-party code and a virtual environment; `Minh/` and `djangotesting/` are experiments. Leave them out of searches and changes unless the task is about them.
 
 ## Commands
 
