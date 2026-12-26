@@ -7,11 +7,12 @@ import numpy as np
 from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
-from sklearn.metrics import (accuracy_score, average_precision_score, balanced_accuracy_score, confusion_matrix,
-                             precision_recall_fscore_support, roc_auc_score)
+from sklearn.metrics import (accuracy_score, average_precision_score, balanced_accuracy_score, brier_score_loss,
+                             confusion_matrix, precision_recall_fscore_support, roc_auc_score)
 
 from home import views
 from home.tests import AppTestCase
+from neurobazaar.services.analysis.calibration import describe_model, summarize_confidence
 from neurobazaar.services.analysis.classification import count_matrix, describe_classes, summarize_model
 from neurobazaar.services.analysis.loader import InvalidResults, load_results
 from neurobazaar.services.analysis.ood import analyze_method, count_curve, summarize, thin_curve
@@ -301,6 +302,135 @@ class ClassificationLoaderTests(SimpleTestCase):
                 self.load(text)
 
 
+class CalibrationMetricTests(SimpleTestCase):
+    def test_hand_computed_values(self):
+        # 0.9 and 0.92 share the bin (13/15, 14/15]; 0.5 is alone in (7/15, 8/15]
+        correct = np.array([True, False, True, False])
+        confidence = np.array([0.9, 0.92, 0.5, 0.1])
+        result = summarize_confidence(correct, confidence)
+        self.assertAlmostEqual(result['accuracy'], 0.5)
+        self.assertAlmostEqual(result['mean_confidence'], 0.605)
+        self.assertAlmostEqual(result['gap'], 0.105)
+        self.assertEqual(result['verdict'], 'over-confident')
+        self.assertAlmostEqual(result['ece'], (2 * 0.41 + 0.5 + 0.1) / 4)
+        self.assertAlmostEqual(result['mce'], 0.5)
+        self.assertAlmostEqual(result['brier'], (0.01 + 0.8464 + 0.25 + 0.01) / 4)
+        self.assertAlmostEqual(result['auroc'], 0.5)  # Pairs won: 0.9 > 0.1 and 0.5 > 0.1
+
+    def test_gap_direction(self):
+        self.assertEqual(summarize_confidence(np.array([True, True]), np.array([0.6, 0.8]))['verdict'],
+                         'under-confident')
+        exact = summarize_confidence(np.array([True, True, False]), np.array([1., 1., 0.]))
+        self.assertEqual((exact['gap'], exact['verdict'], exact['ece'], exact['brier']), (0, 'no gap', 0, 0))
+
+    def test_bins_include_their_upper_edge(self):
+        cases = {0: 0, 1e-300: 0, 1 / 15: 0, np.nextafter(1 / 15, 1): 1, 0.2: 2, 0.2001: 3, 0.4: 5, 0.6: 8,
+                 0.8: 11, np.nextafter(1, 0): 14, 1: 14}
+        for confidence, expected in cases.items():
+            with self.subTest(confidence=confidence):
+                bins = describe_model(np.array([True]), np.array([float(confidence)]))['bins']
+                self.assertEqual([i for i, row in enumerate(bins) if row['count']], [expected])
+        self.assertEqual((len(bins), bins[0]['low'], bins[14]['high']), (15, 0, 1))
+        self.assertEqual((bins[0]['confidence'], bins[0]['accuracy'], bins[0]['gap']), (None, None, None))
+
+    def test_every_edge_belongs_to_the_bin_below(self):
+        bins = describe_model(np.ones(15, dtype=bool), np.arange(1, 16) / 15)['bins']
+        self.assertEqual([row['count'] for row in bins], [1] * 15)
+
+    def test_auroc_is_undefined_for_one_outcome(self):
+        for correct in (True, False):
+            self.assertIsNone(summarize_confidence(np.array([correct] * 2), np.array([0.2, 0.7]))['auroc'])
+
+    def test_retained_samples(self):
+        # A confidence equal to the threshold is kept
+        rows = describe_model(np.array([False, True, False, True]), np.array([0, 0.5, 0.7, 0.95]))['retained']
+        self.assertEqual([(row['threshold'], row['count'], row['coverage'], row['accuracy']) for row in rows], [
+            (0, 4, 1, 0.5), (0.5, 3, 0.75, 2 / 3), (0.7, 2, 0.5, 0.5), (0.9, 1, 0.25, 1), (0.95, 1, 0.25, 1),
+            (0.99, 0, 0, None)])
+
+    def test_agrees_with_brute_force(self):
+        rng = np.random.default_rng(5)
+        confidence = np.round(rng.beta(4, 1.5, 3000), 2)  # Rounded to hit edges and create ties
+        correct = rng.random(3000) < confidence ** 2
+        result, detail = summarize_confidence(correct, confidence), describe_model(correct, confidence)
+        gaps, total = [], 0
+        for i, row in enumerate(detail['bins']):
+            inside = [(c, k) for c, k in zip(confidence.tolist(), correct.tolist())
+                      if (i / 15 < c or i == 0) and c <= (i + 1) / 15]
+            self.assertEqual((row['count'], row['correct']), (len(inside), sum(k for _, k in inside)))
+            self.assertEqual(row['incorrect'], row['count'] - row['correct'])
+            if inside:
+                mean, accuracy = (sum(column) / len(inside) for column in zip(*inside))
+                self.assertAlmostEqual(row['confidence'], mean)
+                self.assertAlmostEqual(row['accuracy'], accuracy)
+                self.assertAlmostEqual(row['gap'], mean - accuracy)
+                gaps.append(abs(mean - accuracy))
+                total += len(inside) * gaps[-1]
+        self.assertAlmostEqual(result['ece'], total / 3000)
+        self.assertAlmostEqual(result['mce'], max(gaps))
+        self.assertAlmostEqual(result['brier'], brier_score_loss(correct, confidence))
+        self.assertAlmostEqual(result['auroc'], roc_auc_score(correct, confidence))
+        for name in ('correct', 'incorrect'):
+            self.assertAlmostEqual(sum(row[f'{name}_density'] for row in detail['bins']) / 15, 1)
+
+    def test_one_outcome_stays_valid_json(self):
+        detail = describe_model(np.array([True]), np.array([1.]))
+        json.dumps(detail, allow_nan=False)
+        self.assertEqual([row['incorrect_density'] for row in detail['bins']], [0] * 15)
+
+
+class ConfidenceLoaderTests(SimpleTestCase):
+    def load(self, text):
+        return load_results(io.BytesIO(text.encode()), 100, 3, 3)
+
+    def test_columns_are_paired_by_suffix(self):
+        results = self.load('confidence_b,y_true,y_pred,y_pred_b,confidence\n0,a,a,a,1\n.25,a,a,a,5e-1\n')
+        self.assertEqual({name: values.tolist() for name, values in results['confidence'].items()},
+                         {'y_pred': [1, 0.5], 'y_pred_b': [0, 0.25]})
+        self.assertEqual(results['confidence_problems'], [])
+
+    def test_only_id_rows_are_used(self):
+        results = self.load('is_ood,ood_score,y_true,y_pred,confidence\n0,1,a,a,.5\n1,2,,,\n1,3,,,7\n0,4,a,b,.6\n')
+        self.assertEqual(results['confidence']['y_pred'].tolist(), [0.5, 0.6])
+        self.assertEqual(results['confidence_problems'], [])
+
+    def test_missing_partners_are_reported_and_do_not_block(self):
+        results = self.load('y_true,y_pred_a,y_pred_b,confidence_a,confidence_c\na,a,a,.5,x\n')
+        self.assertEqual(list(results['confidence']), ['y_pred_a'])
+        self.assertEqual(results['confidence_problems'], [
+            'Model y_pred_b is unavailable, because there is no column confidence_b.',
+            'Column confidence_c is not used, because there is no column y_pred_c.'])
+
+    def test_problems_block_only_the_confidence_analysis(self):
+        header = 'is_ood,ood_score,y_true,y_pred,y_pred_b,confidence,confidence_b\n'
+        cases = {
+            'bad values': (header + '0,1,a,a,a,,.5\n1,2,,,,,\n0,1,a,a,a,nan,.5\n0,1,a,a,a,inf,.5\n0,1,a,a,a,x,.5\n'
+                           '0,1,a,a,a,-0.1,.5\n0,1,a,a,a,1.01,.5\n0,1,a,a,a,95%,1_0\n0,1,a,a,a,1,1\n',
+                           ['confidence: 7 rows (first at line 2)', 'confidence_b: 1 row (first at line 9)']),
+            'duplicate': (header.replace('confidence_b', 'confidence') + '0,1,a,a,a,.5,.5\n1,2,,,,,\n',
+                          ['confidence appears more than once']),
+            'no column': ('is_ood,ood_score,y_true,y_pred\n0,1,a,a\n1,2,,\n', ['There is no confidence column']),
+        }
+        for name, (text, expected) in cases.items():
+            with self.subTest(name):
+                results = self.load(text)
+                self.assertEqual(results['confidence'], {})
+                self.assertIsNotNone(results['ood'])
+                self.assertIsNotNone(results['classification'])
+                self.assertEqual(results['problems'], {'ood': [], 'classification': []})
+                for part in expected:
+                    self.assertIn(part, ' '.join(results['confidence_problems']))
+
+    def test_needs_valid_classification_but_not_ood(self):
+        self.assertEqual(self.load('y_true,y_pred,confidence\n,a,.5\n')['confidence'], {})
+        no_labels = self.load('is_ood,ood_score,confidence\n0,1,.5\n1,2,.5\n')
+        self.assertEqual(no_labels['confidence'], {})
+        self.assertIn('no column y_pred.', no_labels['confidence_problems'][0])
+        bad_scores = self.load('is_ood,ood_score,y_true,y_pred,confidence\n0,x,a,a,.5\n1,1,,,\n')
+        self.assertIsNone(bad_scores['ood'])
+        self.assertEqual(list(bad_scores['confidence']), ['y_pred'])
+
+
 class AnalysisViewTests(AppTestCase):
     def get(self, user, dataset, **params):
         if user:
@@ -408,3 +538,36 @@ class AnalysisViewTests(AppTestCase):
         response = self.get(self.owner, self.make_dataset(content=CLASSIFICATION_EXAMPLE.read_bytes()))
         self.assertContains(response, 'more than 2 distinct classes')
         self.assertContains(response, 'cannot be analyzed')
+
+    def test_confidence_example_renders(self):
+        response = self.get(self.owner, self.make_dataset(content=CLASSIFICATION_EXAMPLE.read_bytes()),
+                            model='y_pred_model_b')
+        a, b = response.context['confidence_models']
+        self.assertEqual((a['name'], a['verdict'], b['selected']), ('y_pred_model_a', 'over-confident', True))
+        self.assertGreater(a['ece'], 2 * b['ece'])
+        self.assertEqual(a['accuracy'], response.context['models'][0]['accuracy'])
+        self.assertEqual(response.context['calibration']['model'], 'y_pred_model_b')
+        self.assertContains(response, 'id="calibration-data"')
+        self.assertContains(response, 'does not prove that a prediction is correct')
+        self.assertContains(response, '>Reliability bins<')
+
+    def test_bad_confidence_keeps_the_other_analyses(self):
+        content = b'is_ood,ood_score,y_true,y_pred,confidence\n0,1,a,a,2\n1,2,,,\n'
+        response = self.get(self.owner, self.make_dataset(content=content))
+        self.assertContains(response, 'id="ood-data"')
+        self.assertContains(response, 'id="classification-heading"')
+        self.assertContains(response, 'Column confidence: 1 row (first at line 2)')
+        self.assertNotContains(response, 'id="calibration-data"')
+        self.assertNotContains(response, 'id="calibration-heading"')
+
+    def test_selected_model_without_confidence_is_explained(self):
+        dataset = self.make_dataset(content=b'y_true,y_pred_<b>,y_pred_c,confidence_<b>\na,a,a,1\na,a,b,1\n')
+        response = self.get(self.owner, dataset, model='y_pred_c')
+        self.assertContains(response, 'Model y_pred_c is unavailable')
+        self.assertContains(response, 'has no confidence column')
+        self.assertContains(response, 'id="calibration-heading"')
+        self.assertNotContains(response, 'id="calibration-data"')
+        response = self.get(self.owner, dataset)
+        self.assertContains(response, 'id="calibration-data"')
+        self.assertContains(response, 'n/a')  # AUROC: every prediction is correct
+        self.assertNotContains(response, 'y_pred_<b>')

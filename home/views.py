@@ -13,6 +13,7 @@ from django.db.models import F, Q
 from django.db.models.deletion import ProtectedError
 from pymongo.errors import PyMongoError
 from home.models import Datasets, Datastores, LocalFSDatastores, MongoDBDatastores
+from neurobazaar.services.analysis.calibration import describe_model, summarize_confidence
 from neurobazaar.services.analysis.classification import count_matrix, describe_classes, summarize_model
 from neurobazaar.services.analysis.loader import InvalidResults, load_results
 from neurobazaar.services.analysis.ood import analyze_method, summarize
@@ -283,6 +284,7 @@ def dataset_analysis(request, dataset_id):
         return render(request, 'analysis.html', {**context, 'problems': [f"File {dataset.Name} could not be read."]})
 
     context['unavailable'] = results['problems']
+    context['confidence_problems'] = results['confidence_problems']
     if results['ood']:
         is_ood, scores = results['ood']
         inverted = request.GET.getlist('invert')
@@ -315,6 +317,13 @@ def dataset_analysis(request, dataset_id):
             'never_actual': [row['name'] for row in classes if not row['support']],
             'never_predicted': [row['name'] for row in classes if row['precision'] is None],
         }
+        correct = {name: data['models'][name] == data['y_true'] for name in results['confidence']}
+        context['confidence_models'] = [
+            {'name': name, 'selected': name == selected, **summarize_confidence(correct[name], values)}
+            for name, values in results['confidence'].items()]
+        if selected in correct:
+            context['calibration'] = {'model': selected,
+                                      **describe_model(correct[selected], results['confidence'][selected])}
     return render(request, 'analysis.html', context)
 
 @login_required

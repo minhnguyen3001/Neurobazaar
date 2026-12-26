@@ -30,6 +30,8 @@
             columns named <code>ood_score</code> or <code>ood_score_&lt;method&gt;</code>.</li>
         <li><strong>Classification metrics:</strong> <code>y_true</code> and one or more columns of class labels named
             <code>y_pred</code> or <code>y_pred_&lt;model&gt;</code>.</li>
+        <li><strong>Confidence and calibration:</strong> the classification columns, and for each model its probability (0 to 1)
+            for the predicted class, in <code>confidence</code> or <code>confidence_&lt;model&gt;</code>.</li>
     </ul>
     {% endif %}
 
@@ -46,11 +48,19 @@
                 {% elif problems %}unavailable, see the problems above.
                 {% else %}unavailable.
                 <ul>{% for problem in unavailable.classification %}<li class="text-break">{{ problem }}</li>{% endfor %}</ul>{% endif %}</li>
-            <li><strong>Confidence and calibration, embeddings:</strong> not implemented yet.</li>
+            <li><strong>Confidence and calibration:</strong>
+                {% if confidence_models %}available, <a class="link-dark" href="#calibration-heading">shown below</a>.
+                {% elif problems %}unavailable, see the problems above.
+                {% else %}unavailable.{% endif %}
+                {% if confidence_problems %}<ul>
+                    {% if not models %}<li>It needs the classification metrics, which are unavailable.</li>{% endif %}
+                    {% for problem in confidence_problems %}<li class="text-break">{{ problem }}</li>{% endfor %}
+                </ul>{% endif %}</li>
+            <li><strong>Embeddings:</strong> not implemented yet.</li>
         </ul>
     </section>
 
-    {# One form for both analyses, so updating one keeps the selections of the other #}
+    {# One form for all analyses, so updating one keeps the selections of the others #}
     <form method="get">
     {% if methods %}
     <section class="mt-5" aria-labelledby="comparison-heading">
@@ -281,6 +291,135 @@
         {% endwith %}
     </section>
     {% endif %}
+
+    {% if confidence_models %}
+    <section class="mt-5" aria-labelledby="calibration-heading">
+        <h2 class="h4" id="calibration-heading">Confidence and calibration</h2>
+        <p>Confidence is the probability a model gives to the class it predicts. The same {{ classification.n_samples }}
+            row{{ classification.n_samples|pluralize }} are used as for the classification metrics.</p>
+        <p><strong>High confidence does not prove that a prediction is correct.</strong> Calibration describes groups of
+            predictions in this file, not single predictions, and may not hold for other data.</p>
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Model</th>
+                        <th scope="col" class="text-end">Accuracy &uarr;</th>
+                        <th scope="col" class="text-end">Mean confidence</th>
+                        <th scope="col" class="text-end">Confidence &minus; accuracy</th>
+                        <th scope="col" class="text-end">ECE &darr;</th>
+                        <th scope="col" class="text-end">MCE &darr;</th>
+                        <th scope="col" class="text-end">Top-label Brier score &darr;</th>
+                        <th scope="col" class="text-end">AUROC, correct vs incorrect &uarr;</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for model in confidence_models %}
+                    <tr>
+                        <th scope="row" class="text-break">{{ model.name }}</th>
+                        <td class="text-end">{{ model.accuracy|floatformat:4 }}</td>
+                        <td class="text-end">{{ model.mean_confidence|floatformat:4 }}</td>
+                        <td class="text-end">{% if model.gap is None %}n/a{% else %}{% if model.gap > 0 %}+{% endif %}{{ model.gap|floatformat:4 }}{% endif %}
+                            <div class="small">{{ model.verdict }}</div></td>
+                        <td class="text-end">{{ model.ece|floatformat:4 }}</td>
+                        <td class="text-end">{{ model.mce|floatformat:4 }}</td>
+                        <td class="text-end">{{ model.brier|floatformat:4 }}</td>
+                        <td class="text-end">{% if model.auroc is None %}n/a{% else %}{{ model.auroc|floatformat:4 }}{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <details class="mt-3">
+            <summary>How the metrics are defined</summary>
+            <ul class="mt-2">
+                <li><strong>Confidence &minus; accuracy</strong>: positive when the model is over-confident on average, negative when it
+                    is under-confident.</li>
+                <li><strong>Bins</strong>: 15 of equal width between 0 and 1. A bin includes its upper edge but not its lower edge,
+                    except that the first bin includes 0. Empty bins are left out of both calibration errors.</li>
+                <li><strong>ECE</strong> (expected calibration error): mean over the bins of |mean confidence &minus; accuracy|,
+                    weighted by the number of samples. It depends on the binning, so compare it only with the same bins.</li>
+                <li><strong>MCE</strong> (maximum calibration error): the largest |mean confidence &minus; accuracy| of any bin.
+                    A bin with few samples can decide it.</li>
+                <li><strong>Top-label Brier score</strong>: mean of (confidence &minus; correct)&sup2;, where correct is 1 or 0. It looks only
+                    at the predicted class, so it is not the multiclass Brier score.</li>
+                <li><strong>AUROC, correct vs incorrect</strong>: probability that a random correct prediction has a higher confidence than
+                    a random incorrect one, ties counting half. n/a when all predictions are correct or all are wrong.</li>
+            </ul>
+        </details>
+
+        {% if calibration %}
+        <h3 class="h5 mt-5 text-break">Reliability: {{ calibration.model }}</h3>
+        <p>Points below the diagonal are over-confident, points above it under-confident. Bins with few samples are unreliable.
+            To see another model, select it in the <a class="link-dark" href="#classification-heading">model comparison</a>.</p>
+        <noscript><div class="alert alert-warning">The charts need JavaScript.</div></noscript>
+        <div class="row">
+            <div class="col-lg-6">
+                <div id="reliability"></div>
+                <div id="bin-counts"></div>
+            </div>
+            <div class="col-lg-6 table-responsive">
+                <table class="table table-sm table-striped">
+                    <caption class="caption-top">Reliability bins</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Confidence</th>
+                            <th scope="col" class="text-end">Correct</th>
+                            <th scope="col" class="text-end">Incorrect</th>
+                            <th scope="col" class="text-end">Mean confidence</th>
+                            <th scope="col" class="text-end">Accuracy</th>
+                            <th scope="col" class="text-end">Gap</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for bin in calibration.bins %}
+                        <tr>
+                            <th scope="row" class="text-nowrap">{{ bin.low|floatformat:3 }} to {{ bin.high|floatformat:3 }}</th>
+                            <td class="text-end">{{ bin.correct }}</td>
+                            <td class="text-end">{{ bin.incorrect }}</td>
+                            <td class="text-end">{% if bin.confidence is None %}n/a{% else %}{{ bin.confidence|floatformat:4 }}{% endif %}</td>
+                            <td class="text-end">{% if bin.accuracy is None %}n/a{% else %}{{ bin.accuracy|floatformat:4 }}{% endif %}</td>
+                            <td class="text-end">{% if bin.gap is None %}n/a{% else %}{% if bin.gap > 0 %}+{% endif %}{{ bin.gap|floatformat:4 }}{% endif %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <h3 class="h5 mt-4 text-break">Confidence distribution: {{ calibration.model }}</h3>
+        <div id="confidence-histogram"></div>
+
+        <h3 class="h5 mt-4 text-break">Selective prediction: {{ calibration.model }}</h3>
+        <p>What remains when only predictions with at least the given confidence are kept.</p>
+        <div class="table-responsive">
+            <table class="table table-striped w-auto">
+                <thead>
+                    <tr>
+                        <th scope="col">Confidence</th>
+                        <th scope="col" class="text-end">Samples kept</th>
+                        <th scope="col" class="text-end">Coverage</th>
+                        <th scope="col" class="text-end">Accuracy of kept samples</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in calibration.retained %}
+                    <tr>
+                        <th scope="row">&ge; {{ row.threshold }}</th>
+                        <td class="text-end">{{ row.count }}</td>
+                        <td class="text-end">{{ row.coverage|floatformat:4 }}</td>
+                        <td class="text-end">{% if row.accuracy is None %}n/a{% else %}{{ row.accuracy|floatformat:4 }}{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-break">The selected model {{ classification.model }} has no confidence column, so there are no charts for it. Select
+            another model in the <a class="link-dark" href="#classification-heading">model comparison</a>.</p>
+        {% endif %}
+    </section>
+    {% endif %}
     </form>
 </main>
 
@@ -293,15 +432,20 @@
     .matrix th[scope=row] { position: sticky; left: 0; background: #fff; }
     .matrix td.correct { outline: 2px solid #343a40; outline-offset: -2px; font-weight: bold; }
     .chart { display: block; width: 100%; height: auto; }
-    #histogram { overflow-x: auto; }
-    #histogram .chart { min-width: 700px; }
+    #histogram, #confidence-histogram { overflow-x: auto; }
+    #histogram .chart, #confidence-histogram .chart { min-width: 700px; }
     .chart text { font-size: 12px; fill: #495057; }
     .chart .hit { fill: transparent; }
     .chart .hit:hover { fill: rgba(0, 0, 0, .08); }
 </style>
 
+{% if chart or calibration %}<script src="/static/src/js/analysis_charts.js"></script>{% endif %}
 {% if chart %}
 {{ chart|json_script:"ood-data" }}
 <script src="/static/src/js/ood_analysis.js"></script>
+{% endif %}
+{% if calibration %}
+{{ calibration|json_script:"calibration-data" }}
+<script src="/static/src/js/calibration.js"></script>
 {% endif %}
 {% endblock body %}

@@ -41,10 +41,11 @@ Works today:
 
 - **OOD results analysis** of a CSV of detector scores: AUROC, AUPR, FPR at 95% TPR, score histograms, ROC and precision-recall curves, an adjustable threshold and side-by-side method comparison
 - **Classification metrics** of a CSV of true and predicted classes: accuracy, balanced accuracy, macro and weighted precision, recall and F1, per-class metrics, confusion matrices and side-by-side model comparison
+- **Confidence and calibration** of the same models: reliability diagrams, calibration errors, top-label Brier score, confidence of correct and incorrect predictions, and accuracy at confidence thresholds
 - **Dataset storage** on the local filesystem or MongoDB GridFS, with public, private and favorite lists
 - **Experimental trame/VTK histogram apps**, run separately from the web app
 
-Planned: confidence and calibration analysis, dataset exploration, embedding views.
+Planned: dataset exploration, embedding views.
 
 ## Tech Stack
 
@@ -174,6 +175,8 @@ To try it, upload `examples/ood_scores_synthetic.csv` (synthetic data).
 
 Upload a CSV file with a `y_true` column and one `y_pred_<model>` column per model, then click **Analyze**. The page compares the models and shows per-class metrics and a confusion matrix for the selected one. A file can hold both OOD and classification columns; classification then uses only the in-distribution rows.
 
+Add a `confidence_<model>` column with the model's probability for its predicted class to also see how well its confidence matches its accuracy. High confidence does not prove that a prediction is correct.
+
 To try it, upload `examples/classification_synthetic.csv` (synthetic data).
 
 ## Building for Production
@@ -194,7 +197,7 @@ DJANGO_DEBUG=1 python manage.py test
 - [x] Pinned dependencies and lockfile
 - [x] OOD results analysis
 - [x] Classification metrics and confusion matrices
-- [ ] Confidence and calibration analysis
+- [x] Confidence and calibration analysis
 - [ ] Model and experiment comparison
 - [ ] Dataset exploration and embedding views
 - [ ] CI
