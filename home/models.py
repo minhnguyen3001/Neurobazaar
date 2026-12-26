@@ -30,6 +30,8 @@ class Datasets(models.Model):
     Repository = models.CharField(max_length=16, choices=[('public', 'Public'), ('private', 'Private')])
     Likes = models.IntegerField(default=0)
     Dislikes = models.IntegerField(default=0)
+    LikedBy = models.ManyToManyField(User, related_name='liked_datasets', blank=True)
+    DislikedBy = models.ManyToManyField(User, related_name='disliked_datasets', blank=True)
     FavoritedBy = models.ManyToManyField(User, related_name='favorite_datasets', blank=True)
     Created = models.DateField(auto_now_add=True)
     Modified = models.DateField(auto_now=True)

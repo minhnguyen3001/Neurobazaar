@@ -8,7 +8,9 @@ from django.contrib.auth.models import User
 from django.contrib.auth import logout, authenticate, login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.password_validation import validate_password
+from django.views.decorators.http import require_POST
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import F, Q
 from django.db.models.deletion import ProtectedError
 from pymongo.errors import PyMongoError
@@ -31,6 +33,7 @@ def index(request):
         username = request.user.username
     return render(request, 'index.html', {'username': username})
 
+@require_POST
 def logoutUser(request):
     logout(request)
     return redirect('/login_register')
@@ -125,7 +128,7 @@ def login_register(request):
 
     if request.method == 'POST':
         if 'login_submit' in request.POST:
-            username = request.POST.get('username')
+            username = User.normalize_username(request.POST.get('username'))
             password = request.POST.get('password')
             user = authenticate(username=username, password=password)
             if user is not None:
@@ -135,9 +138,9 @@ def login_register(request):
                 messages.error(request, 'Invalid username or password.')
 
         elif 'register_submit' in request.POST:
-            username = request.POST.get('username')
-            password1 = request.POST.get('password1')
-            password2 = request.POST.get('password2')
+            username = User.normalize_username(request.POST.get('username', ''))  # As create_user stores it
+            password1 = request.POST.get('password1', '')
+            password2 = request.POST.get('password2', '')
 
             if password1 != password2:
                 messages.error(request, 'Passwords do not match.')
@@ -151,6 +154,7 @@ def login_register(request):
 
             else:
                 try:
+                    User._meta.get_field('username').clean(username, None)
                     validate_password(password1, user=User(username=username))
                 except ValidationError as e:
                     for error in e.messages:
@@ -240,14 +244,32 @@ def upload_dataset(request):
     )
     messages.info(request, f"File uploaded in {time.time() - start_time:.4f} seconds.")
 
+def cast_vote(dataset, user, liked):
+    """Records one vote per user and dataset, moving it when the user changes their mind."""
+    chosen, other = (Datasets.LikedBy, 'Likes'), (Datasets.DislikedBy, 'Dislikes')
+    if not liked:
+        chosen, other = other, chosen
+    row = {'datasets': dataset, 'user': user}
+    target = Datasets.objects.filter(UUID=dataset.UUID)
+    with transaction.atomic():
+        # Writing first locks the dataset, so a like and a dislike sent together cannot both be recorded.
+        target.update(Likes=F('Likes'))
+        _, created = chosen[0].through.objects.get_or_create(**row)
+        if not created:
+            return
+        changes = {chosen[1]: F(chosen[1]) + 1}
+        if other[0].through.objects.filter(**row).delete()[0]:
+            changes[other[1]] = F(other[1]) - 1
+        target.update(**changes)
+
 @login_required
 def datasets(request):
     visible = visible_datasets(request.user)
     if request.method == 'POST':
         if 'like_file' in request.POST or 'dislike_file' in request.POST:
-            action, field = ('like_file', 'Likes') if 'like_file' in request.POST else ('dislike_file', 'Dislikes')
+            action = 'like_file' if 'like_file' in request.POST else 'dislike_file'
             dataset = get_dataset_or_404(visible, request.POST[action])
-            Datasets.objects.filter(UUID=dataset.UUID).update(**{field: F(field) + 1})
+            cast_vote(dataset, request.user, action == 'like_file')
 
         elif 'copy_to_favorites' in request.POST:
             get_dataset_or_404(visible, request.POST['copy_to_favorites']).FavoritedBy.add(request.user)

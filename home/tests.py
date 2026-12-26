@@ -2,6 +2,7 @@ import atexit
 import io
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -13,7 +14,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from home.models import Datasets, Datastores, LocalFSDatastores, MongoDBDatastores
@@ -238,7 +239,7 @@ class DatasetAccessTests(AppTestCase):
         private.refresh_from_db()
         public.refresh_from_db()
         self.assertEqual((private.Likes, private.Dislikes), (0, 0))
-        self.assertEqual((public.Likes, public.Dislikes), (1, 1))
+        self.assertEqual((public.Likes, public.Dislikes), (0, 1))
 
     def test_unknown_and_malformed_ids_are_404(self):
         for action in ('download_file', 'delete_file', 'like_file', 'dislike_file',
@@ -246,6 +247,40 @@ class DatasetAccessTests(AppTestCase):
             for value in ('nope', '', uuid.uuid4()):
                 with self.subTest(action=action, value=value):
                     self.assertEqual(self.post(self.owner, **{action: value}).status_code, 404)
+
+
+class VoteTests(AppTestCase):
+    def test_one_vote_per_user_can_be_switched(self):
+        dataset = self.make_dataset('public')
+        Datasets.objects.update(Likes=5, Dislikes=3)  # counted before voters were recorded
+        for user, action, expected in (
+                (self.other, 'like_file', (6, 3)), (self.other, 'like_file', (6, 3)),
+                (self.other, 'dislike_file', (5, 4)), (self.other, 'dislike_file', (5, 4)),
+                (self.owner, 'dislike_file', (5, 5)), (self.other, 'like_file', (6, 4))):
+            with self.subTest(user=user.username, action=action, expected=expected):
+                self.assertEqual(self.post(user, **{action: dataset.UUID}).status_code, 302)
+                dataset.refresh_from_db()
+                self.assertEqual((dataset.Likes, dataset.Dislikes), expected)
+        self.assertEqual(list(dataset.LikedBy.all()), [self.other])
+        self.assertEqual(list(dataset.DislikedBy.all()), [self.owner])
+
+
+class LogoutTests(AppTestCase):
+    def test_get_keeps_the_session(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(reverse('logout')).status_code, 405)
+        self.assertIn('_auth_user_id', self.client.session)
+
+    def test_page_form_logs_out_with_a_csrf_token(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.owner)
+        html = client.get(reverse('datasets')).content.decode()
+        form = re.search(r'<form[^>]*action="/logout"[^>]*>.*?</form>', html, re.S).group()
+        self.assertIn('method="post"', form)
+        token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', form).group(1)
+        response = client.post(reverse('logout'), {'csrfmiddlewaretoken': token})
+        self.assertRedirects(response, '/login_register', fetch_redirect_response=False)
+        self.assertNotIn('_auth_user_id', client.session)
 
 
 class FavoriteTests(AppTestCase):
@@ -355,3 +390,31 @@ class RegistrationTests(TestCase):
         self.assertContains(self.register('u', PASSWORD, 'different'), 'Passwords do not match')
         self.assertRedirects(self.register('u', PASSWORD), '/login_register')
         self.assertTrue(self.client.login(username='u', password=PASSWORD))
+
+    def test_invalid_username_is_refused(self):
+        for username, message in (('', 'This field cannot be blank.'),
+                                  ('a' * 151, 'at most 150 characters'),
+                                  ('bad name!', 'Enter a valid username')):
+            with self.subTest(message=message):
+                self.assertContains(self.register(username, PASSWORD), message)
+        self.assertFalse(User.objects.exists())
+
+    def test_missing_fields_are_refused(self):
+        for data in ({}, {'username': 'u'}, {'password1': PASSWORD, 'password2': PASSWORD}):
+            with self.subTest(fields=list(data)):
+                response = self.client.post(reverse('login_register'), {'register_submit': '', **data})
+                self.assertEqual(response.status_code, 200)
+        self.assertFalse(User.objects.exists())
+
+    def test_existing_accounts_still_log_in(self):
+        User.objects.create_user('old name!', password=PASSWORD)  # not revalidated at login
+        response = self.client.post(reverse('login_register'), {
+            'login_submit': '', 'username': 'old name!', 'password': PASSWORD})
+        self.assertRedirects(response, '/', fetch_redirect_response=False)
+
+    def test_look_alike_username_is_the_same_account(self):
+        User.objects.create_user('u', password=PASSWORD)
+        self.assertContains(self.register('\uff55', PASSWORD), 'Username already exists.')  # Full-width u
+        response = self.client.post(reverse('login_register'), {
+            'login_submit': '', 'username': '\uff55', 'password': PASSWORD})
+        self.assertRedirects(response, '/', fetch_redirect_response=False)
