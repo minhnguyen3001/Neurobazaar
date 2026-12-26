@@ -33,4 +33,5 @@ class HomeConfig(AppConfig):
             except OperationalError:
                 pass
         
-        post_migrate.connect(start_datastore_manager, sender=self)
+        # weak=False: nothing else refers to this local function, so it would be dropped before migrate runs it
+        post_migrate.connect(start_datastore_manager, sender=self, weak=False)

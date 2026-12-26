@@ -64,6 +64,20 @@ class SettingsTests(SimpleTestCase):
                          "False from-env ['a.example', 'b.example'] 2097152 0", result.stderr)
 
 
+class FreshInstallTests(SimpleTestCase):
+    def test_migrate_creates_the_default_datastore_without_debug(self):
+        with tempfile.TemporaryDirectory() as folder:
+            env = {'PATH': os.environ['PATH'], 'PYTHONDONTWRITEBYTECODE': '1', 'DJANGO_SECRET_KEY': 'test-only',
+                   'DJANGO_ALLOWED_HOSTS': 'localhost', 'NEUROBAZAAR_DB_PATH': os.path.join(folder, 'db'),
+                   'NEUROBAZAAR_DATASTORE_PATH': os.path.join(folder, 'store')}
+            code = 'from home.models import Datastores; print(list(Datastores.objects.values_list("Name", flat=True)))'
+            for command in (['migrate', '-v0'], ['shell', '-v0', '-c', code]):
+                result = subprocess.run([sys.executable, 'manage.py', *command], cwd=settings.BASE_DIR, env=env,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "['default']")
+
+
 class AppTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
