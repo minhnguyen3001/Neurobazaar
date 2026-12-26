@@ -83,5 +83,30 @@ const analysisCharts = (function () {
         add(svg, 'text', { x: 97, y: 19 }, label);
     }
 
-    return { BLUE, add, short, chart, densityChart, referenceLine };
+    function curveChart(id, title, xLabel, yLabel, path, reference, referenceLabel) {
+        const { svg, x, y } = chart(id, 540, 420, title, [0, 1], 1, xLabel, yLabel);
+        referenceLine(svg, x, y, reference, referenceLabel);
+        add(svg, 'path', { d: path(x, y), fill: 'none', stroke: BLUE, 'stroke-width': 2, 'stroke-linejoin': 'round' });
+        return { svg, x, y, xLabel, yLabel };
+    }
+
+    // tp and fp are the counts at each threshold, from nothing flagged to everything flagged
+    function rocChart(id, title, tp, fp, referenceLabel) {
+        const last = tp.length - 1;
+        return curveChart(id, title, 'False positive rate', 'True positive rate',
+            (x, y) => tp.map((_, i) => `${i ? 'L' : 'M'}${x(fp[i] / fp[last])} ${y(tp[i] / tp[last])}`).join(''),
+            [0, 0, 1, 1], referenceLabel);
+    }
+
+    // Steps, because average precision does not interpolate. Precision is not defined at index 0
+    function prChart(id, title, tp, fp, referenceLabel) {
+        const last = tp.length - 1;
+        const precision = i => tp[i] / (tp[i] + fp[i]);
+        return curveChart(id, title, 'Recall (true positive rate)', 'Precision',
+            (x, y) => `M${x(0)} ${y(precision(1))}` +
+                tp.slice(1).map((count, i) => `V${y(precision(i + 1))}H${x(count / tp[last])}`).join(''),
+            [0, precision(last), 1, precision(last)], referenceLabel);
+    }
+
+    return { BLUE, add, short, chart, densityChart, referenceLine, rocChart, prChart };
 })();

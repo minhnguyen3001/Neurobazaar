@@ -49,3 +49,5 @@ To try it, upload `examples/data/digits_results.csv`.
 Upload a CSV file with a `y_true` column and one `y_pred_<model>` column per model, then click **Analyze**. The page compares the models and shows per-class metrics and a confusion matrix for the selected one. A file can hold both OOD and classification columns; classification then uses only the in-distribution rows.
 
 Add a `confidence_<model>` column with the model's probability for its predicted class to also see how well its confidence matches its accuracy. High confidence does not prove that a prediction is correct.
+
+Add one `probability_<model>:<class>` column for every class, such as `probability_forest:cat`, to also see the ROC and precision-recall curves of each class against all the others, with its AUROC and average precision. Read the precision-recall curve against the dashed line, which is the share of rows that belong to the class. A class that no row has, or that every row has, shows n/a and is left out of the averages.

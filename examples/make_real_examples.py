@@ -33,16 +33,19 @@ def digits_results():
     neighbors = NearestNeighbors(n_neighbors=10).fit(x[train])
 
     columns = {'sample_id': [f'digit_{i}' for i in test], 'y_true': digits[test], 'is_ood': unseen[test].astype(int)}
+    class_probabilities = {}
     for name, model in (('logreg', logreg), ('forest', forest)):
         probabilities = model.predict_proba(x[test])
         columns[f'y_pred_{name}'] = model.classes_[probabilities.argmax(axis=1)]
         columns[f'confidence_{name}'] = probabilities.max(axis=1)
+        for i, digit in enumerate(model.classes_):
+            class_probabilities[f'probability_{name}:{digit}'] = probabilities[:, i]
     # The three OOD scores all come from the digits the models were trained on
     columns['ood_score_msp'] = columns['confidence_logreg']  # Higher means in-distribution
     columns['ood_score_energy'] = -logsumexp(logreg.decision_function(x[test]), axis=1)
     columns['ood_score_knn'] = neighbors.kneighbors(x[test])[0][:, -1]  # Distance to the 10th neighbor
     features = pd.DataFrame(pixels[test].astype(int), columns=[f'pixel_{i}' for i in range(pixels.shape[1])])
-    return pd.concat([pd.DataFrame(columns), features], axis=1)
+    return pd.concat([pd.DataFrame(columns), features, pd.DataFrame(class_probabilities)], axis=1)
 
 
 def wine():

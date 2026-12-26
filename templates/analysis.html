@@ -32,6 +32,8 @@
             <code>y_pred</code> or <code>y_pred_&lt;model&gt;</code>.</li>
         <li><strong>Confidence and calibration:</strong> the classification columns, and for each model its probability (0 to 1)
             for the predicted class, in <code>confidence</code> or <code>confidence_&lt;model&gt;</code>.</li>
+        <li><strong>Curves for each class:</strong> the classification columns, and for each model its probability (0 to 1) for
+            every class, in <code>probability:&lt;class&gt;</code> or <code>probability_&lt;model&gt;:&lt;class&gt;</code>.</li>
     </ul>
     {% endif %}
 
@@ -56,7 +58,15 @@
                     {% if not models %}<li>It needs the classification metrics, which are unavailable.</li>{% endif %}
                     {% for problem in confidence_problems %}<li class="text-break">{{ problem }}</li>{% endfor %}
                 </ul>{% endif %}</li>
-            <li><strong>Embeddings:</strong> not implemented yet.</li>
+            <li><strong>Curves for each class:</strong>
+                {% if curve_models %}available, <a class="link-dark" href="#curves-heading">shown below</a>.
+                {% elif problems %}unavailable, see the problems above.
+                {% else %}unavailable.{% endif %}
+                {% if not problems and not models or probability_problems %}<ul>
+                    {% if not models %}<li>They need the classification metrics, which are unavailable.</li>{% endif %}
+                    {% for problem in probability_problems %}<li class="text-break">{{ problem }}</li>{% endfor %}
+                </ul>{% endif %}</li>
+            <li><strong>Embeddings:</strong> see the <a href="{% url 'dataset_embedding' dataset.UUID %}">Embedding page</a>.</li>
         </ul>
     </section>
 
@@ -420,12 +430,98 @@
         {% endif %}
     </section>
     {% endif %}
+
+    {% if curve_models %}
+    <section class="mt-5" aria-labelledby="curves-heading">
+        <h2 class="h4 text-break" id="curves-heading">Curves for each class: {{ classification.model }}</h2>
+        {% if curves %}
+        <p>Each class is ranked against all the others by the probability the model gives it. The same
+            {{ classification.n_samples }} row{{ classification.n_samples|pluralize }} are used as for the classification metrics. To see
+            another model, select it in the <a class="link-dark" href="#classification-heading">model comparison</a>.</p>
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Show curves</th>
+                        <th scope="col">Class</th>
+                        <th scope="col" class="text-end">Support</th>
+                        <th scope="col" class="text-end">Prevalence</th>
+                        <th scope="col" class="text-end">AUROC &uarr;</th>
+                        <th scope="col" class="text-end">Average precision &uarr;</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in curves.classes %}
+                    <tr>
+                        <td>{% if row.auroc is not None %}<input type="radio" name="class" value="{{ row.index }}" autocomplete="off"
+                                   aria-label="Show curves for class {{ row.name }}" {% if row.index == curve_data.index %}checked{% endif %}>{% endif %}</td>
+                        <th scope="row" class="text-break">{{ row.name }}</th>
+                        <td class="text-end">{{ row.positives }}</td>
+                        <td class="text-end">{{ row.prevalence|floatformat:4 }}</td>
+                        {% if row.auroc is None %}
+                        <td class="text-end" colspan="2">n/a<div class="small">{% if row.positives %}every row has this class{% else %}no rows of this class{% endif %}</div></td>
+                        {% else %}
+                        <td class="text-end">{{ row.auroc|floatformat:4 }}</td>
+                        <td class="text-end">{{ row.average_precision|floatformat:4 }}</td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                {% if curves.macro %}
+                <tfoot>
+                    <tr>
+                        <td></td>
+                        <th scope="row" colspan="3">Macro average over {{ curves.macro.count }} of {{ curves.classes|length }} class{{ curves.classes|pluralize:"es" }}</th>
+                        <td class="text-end">{{ curves.macro.auroc|floatformat:4 }}</td>
+                        <td class="text-end">{{ curves.macro.average_precision|floatformat:4 }}</td>
+                    </tr>
+                </tfoot>
+                {% endif %}
+            </table>
+        </div>
+        {% if curve_data %}<button type="submit" class="btn btn-primary" formaction="#curves-heading">Update</button>{% endif %}
+        <details class="mt-3">
+            <summary>How the metrics are defined</summary>
+            <ul class="mt-2">
+                <li><strong>AUROC</strong>: probability that a random row of the class gets a higher probability for it than a random
+                    row of another class, ties counting half. 0.5 is random.</li>
+                <li><strong>Average precision</strong>: the sum of (change in recall &times; precision) over the thresholds, without
+                    interpolation. Its random level is the prevalence of the class, so do not compare it between classes with a
+                    different prevalence.</li>
+                <li><strong>Macro average</strong>: plain mean over the classes that have values, each counting the same.</li>
+                <li>The curves use only the order of the probabilities. They do not show whether these are well calibrated.</li>
+            </ul>
+        </details>
+
+        {% if curve_data %}
+        <h3 class="h5 mt-4 text-break">Class {{ curve_data.name }}: {{ curve_data.model }}</h3>
+        <noscript><div class="alert alert-warning">The charts need JavaScript.</div></noscript>
+        {% if curve_data.omitted %}<p class="text-muted small">To keep the page fast, the curves leave out {{ curve_data.omitted }}
+            thresholds. The metrics above use every threshold.</p>{% endif %}
+        <div class="row">
+            <div class="col-lg-6">
+                <h4 class="h6">ROC curve</h4>
+                <div id="class-roc"></div>
+            </div>
+            <div class="col-lg-6">
+                <h4 class="h6">Precision-recall curve</h4>
+                <div id="class-pr"></div>
+            </div>
+        </div>
+        {% endif %}
+        {% else %}
+        <p class="text-break">There are no curves for the selected model. The reason is in the
+            <a class="link-dark" href="#available-heading">list of analyses</a>. Select another model in the
+            <a class="link-dark" href="#classification-heading">model comparison</a>.</p>
+        {% endif %}
+    </section>
+    {% endif %}
     </form>
 </main>
 
 {% include 'analysis_style.html' %}
 
-{% if chart or calibration %}<script src="/static/src/js/analysis_charts.js"></script>{% endif %}
+{% if chart or calibration or curve_data %}<script src="/static/src/js/analysis_charts.js"></script>{% endif %}
 {% if chart %}
 {{ chart|json_script:"ood-data" }}
 <script src="/static/src/js/ood_analysis.js"></script>
@@ -433,5 +529,9 @@
 {% if calibration %}
 {{ calibration|json_script:"calibration-data" }}
 <script src="/static/src/js/calibration.js"></script>
+{% endif %}
+{% if curve_data %}
+{{ curve_data|json_script:"curve-data" }}
+<script src="/static/src/js/class_curves.js"></script>
 {% endif %}
 {% endblock body %}

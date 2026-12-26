@@ -1,6 +1,6 @@
 // Charts and threshold slider of templates/analysis.html
 (function () {
-    const { BLUE, add, short, chart, densityChart, referenceLine } = analysisCharts;
+    const { add, densityChart, rocChart, prChart } = analysisCharts;
     const data = JSON.parse(document.getElementById('ood-data').textContent);
     const { threshold, tp, fp } = data.points;
     const last = tp.length - 1;
@@ -39,10 +39,7 @@
         };
     }
 
-    function curve(id, title, xLabel, yLabel, path, reference, referenceLabel, position) {
-        const { svg, x, y } = chart(id, 540, 420, title, [0, 1], 1, xLabel, yLabel);
-        referenceLine(svg, x, y, reference, referenceLabel);
-        add(svg, 'path', { d: path(x, y), fill: 'none', stroke: BLUE, 'stroke-width': 2, 'stroke-linejoin': 'round' });
+    function marked({ svg, x, y, xLabel, yLabel }, position) {
         const marker = add(svg, 'circle', { r: 6, fill: INK, stroke: '#fff', 'stroke-width': 2 });
         const markerTitle = add(marker, 'title', {});
         return index => {
@@ -56,17 +53,11 @@
     }
 
     const precision = i => tp[i] / (tp[i] + fp[i]);
-    const prevalence = nOod / (nOod + nId);
     const updates = [
         histogram(),
-        curve('roc', `ROC curve of ${data.method}`, 'False positive rate', 'True positive rate',
-            (x, y) => tp.map((_, i) => `${i ? 'L' : 'M'}${x(fp[i] / nId)} ${y(tp[i] / nOod)}`).join(''),
-            [0, 0, 1, 1], 'Random detector', i => [fp[i] / nId, tp[i] / nOod]),
-        // Steps, because average precision does not interpolate. Precision is not defined at index 0.
-        curve('pr', `Precision-recall curve of ${data.method}`, 'Recall (true positive rate)', 'Precision',
-            (x, y) => `M${x(0)} ${y(precision(1))}` +
-                tp.slice(1).map((count, i) => `V${y(precision(i + 1))}H${x(count / nOod)}`).join(''),
-            [0, prevalence, 1, prevalence], `Random detector (OOD prevalence ${prevalence.toFixed(4)})`,
+        marked(rocChart('roc', `ROC curve of ${data.method}`, tp, fp, 'Random detector'), i => [fp[i] / nId, tp[i] / nOod]),
+        marked(prChart('pr', `Precision-recall curve of ${data.method}`, tp, fp,
+            `Random detector (OOD prevalence ${(nOod / (nOod + nId)).toFixed(4)})`),
             i => i ? [tp[i] / nOod, precision(i)] : null),
     ];
 

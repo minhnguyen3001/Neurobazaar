@@ -11,6 +11,7 @@ BAD_LABEL = 2
 SCORE_COLUMN = re.compile(r'ood_score(_.+)?')
 PREDICTION_COLUMN = re.compile(r'y_pred(_.+)?')
 CONFIDENCE_COLUMN = re.compile(r'confidence(_.+)?')
+PROBABILITY_COLUMN = re.compile(r'probability(\s*|_.*):.*', re.DOTALL)
 
 
 class InvalidResults(Exception):
@@ -45,7 +46,7 @@ def read_csv(file, parse):
         raise InvalidResults(f"The file is not a valid CSV file: {e}.")
 
 
-def load_results(file, max_rows, max_methods, max_classes):
+def load_results(file, max_rows, max_methods, max_classes, max_cells):
     """Reads the OOD and classification columns of a binary CSV file.
 
     Returns a dict:
@@ -56,8 +57,11 @@ def load_results(file, max_rows, max_methods, max_classes):
     - confidence: {prediction column: confidences} for the same rows as classification. Empty without valid
       classification columns, or when a confidence column is invalid.
     - confidence_problems: why confidence is empty, or which models and columns it leaves out.
+    - probabilities: {prediction column: {class index: probabilities}} for the same rows, only for models with a column
+      for every class they need. max_cells limits the values (rows x columns) read for it.
+    - probability_problems: like confidence_problems.
     """
-    return read_csv(file, lambda reader: _parse(reader, max_rows, max_methods, max_classes))
+    return read_csv(file, lambda reader: _parse(reader, max_rows, max_methods, max_classes, max_cells))
 
 
 def check_columns(header, label, columns, kind, names, limit):
@@ -86,7 +90,57 @@ def check_confidence_columns(header, models):
     return {model: name for model, name in names.items() if name in given}, unpaired
 
 
-def _parse(reader, max_rows, max_methods, max_classes):
+def read_probability_name(name, models):
+    """The (prediction column, class) pairs a column can stand for. Several, when names contain colons."""
+    pairs = []
+    for model in models:
+        prefix = model.replace('y_pred', 'probability', 1)
+        rest = name[len(prefix):].lstrip()
+        if name.startswith(prefix) and rest.startswith(':'):
+            pairs.append((model, rest[1:].strip()))
+    return pairs
+
+
+def select_probabilities(columns, classification, used, lines):
+    """Returns the probabilities and probability_problems of load_results."""
+    classes, models = classification['classes'], classification['models']
+    index_of = {name: i for i, name in enumerate(classes)}
+    found = {model: {} for model in models}
+    blocking, notes, unknown = [], [], []
+    for name, _, values, pairs in columns:
+        pairs = [(model, index_of[label]) for model, label in pairs if label in index_of]
+        if not pairs:
+            unknown.append(name)
+            continue
+        if len(pairs) > 1:
+            blocking.append(f"Column {name} is ambiguous: it fits the models {' and '.join(model for model, _ in pairs)}.")
+            continue
+        model, label = pairs[0]
+        if label in found[model]:
+            blocking.append(f"Column {name} repeats class {classes[label]} of model {model}.")
+            continue
+        values = np.array(values)
+        bad = np.flatnonzero(used & ~((values >= 0) & (values <= 1)))
+        if bad.size:
+            blocking.append(f"Column {name}: {describe_rows(bad, lines)} with a value that is missing or not a number "
+                            "from 0 to 1.")
+        found[model][label] = values[used]
+    for model, predicted in models.items():
+        # A class that only another model predicts is not needed
+        missing = [classes[i] for i in np.union1d(classification['y_true'], predicted) if i not in found[model]]
+        if not found[model]:
+            notes.append(f"Model {model} is unavailable, because it has no probability column.")
+        elif missing:
+            notes.append(f"Model {model} has no curves, because these classes have no probability column: "
+                         f"{', '.join(missing)}.")
+        if missing:
+            del found[model]
+    if unknown:
+        notes.append(f"Not used, because the file has no such class: {', '.join(unknown)}.")
+    return {} if blocking else found, blocking + notes
+
+
+def _parse(reader, max_rows, max_methods, max_classes, max_cells):
     header = next((row for row in reader if row), None)
     if header is None:
         raise InvalidResults("The file is empty.")
@@ -99,7 +153,12 @@ def _parse(reader, max_rows, max_methods, max_classes):
         class_problems.append("Column is_ood appears more than once, so the OOD rows to exclude are unknown.")
     paired, unpaired = check_confidence_columns(header, models)
     confidence_problems = [f"Column {name} appears more than once." for name in paired.values() if header.count(name) > 1]
+    probability_names = [name for name in header if PROBABILITY_COLUMN.fullmatch(name)]
+    probability_problems = [] if probability_names else [
+        "There is no probability column. Name it probability:<class> for y_pred, or probability_<model>:<class> for "
+        "y_pred_<model>, with one column for each class."]
     result = {'ood': None, 'classification': None, 'confidence': {},
+              'probabilities': {}, 'probability_problems': probability_problems,
               'confidence_problems': confidence_problems + unpaired,
               'problems': {'ood': ood_problems, 'classification': class_problems}}
     if ood_problems and class_problems:
@@ -111,6 +170,12 @@ def _parse(reader, max_rows, max_methods, max_classes):
     class_columns = [] if class_problems else [(name, header.index(name), array('i')) for name in ['y_true', *models]]
     confidence_columns = [] if class_problems or confidence_problems else [
         (model, header.index(name), array('d')) for model, name in paired.items()]
+    probability_columns = [] if class_problems else [
+        (name, index, array('d'), pairs) for index, name in enumerate(header)
+        if PROBABILITY_COLUMN.fullmatch(name) and (pairs := read_probability_name(name, models))]
+    if not class_problems:
+        paired_names = {name for name, *_ in probability_columns}
+        unpaired_names = [name for name in probability_names if name not in paired_names]
     codes = {'': 0}  # Class names in order of appearance. 0 is a missing label, -1 a class past the limit.
     lines = array('q')
     uneven = array('q')
@@ -125,6 +190,12 @@ def _parse(reader, max_rows, max_methods, max_classes):
             continue
         labels.append(0 if label_index is None else parse_label(row[label_index]))
         for _, index, values in score_columns + confidence_columns:
+            values.append(parse_score(row[index]))
+        if len(lines) * len(probability_columns) > max_cells:
+            probability_problems.append(f"The probability columns have more than {max_cells:,} values (rows × columns), "
+                                        "which is the limit.")
+            probability_columns = []  # Frees what was read
+        for _, index, values, _ in probability_columns:
             values.append(parse_score(row[index]))
         for _, index, values in class_columns:
             name = '' if labels[-1] else row[index].strip()  # OOD rows are excluded below
@@ -192,4 +263,11 @@ def _parse(reader, max_rows, max_methods, max_classes):
     result['confidence_problems'] = confidence_problems + unpaired
     if not class_problems and not confidence_problems:
         result['confidence'] = {model: values[used] for model, values in confidence.items()}
+    if not class_problems and probability_names:
+        if not probability_problems:
+            result['probabilities'], result['probability_problems'] = select_probabilities(
+                probability_columns, result['classification'], used, lines)
+        if unpaired_names:
+            result['probability_problems'].append("Not used, because the file has no prediction column for them: "
+                                                  f"{', '.join(unpaired_names)}.")
     return result

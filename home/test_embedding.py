@@ -36,8 +36,8 @@ class FeatureTests(SimpleTestCase):
 
     def test_other_numeric_columns(self):
         names = ['sample_id', 'ID', 'is_ood', 'y_true', 'y_pred', 'y_pred_a', 'confidence', 'confidence_a', 'ood_score',
-                 'ood_score_a', 'width', 'text', 'height']
-        table = load(','.join(names) + '\n' + '1,1,0,1,1,1,1,1,1,1,5,x,6\n' * 2)
+                 'ood_score_a', 'probability:1', 'probability_a:x y', 'width', 'text', 'height']
+        table = load(','.join(names) + '\n' + '1,1,0,1,1,1,1,1,1,1,1,1,5,x,6\n' * 2)
         self.assertEqual((table['feature_names'], table['embedded'], table['same_scale']), (['width', 'height'], False, False))
         self.assertTrue(load('pixel_0,pixel_1\n1,2\n')['same_scale'])
 

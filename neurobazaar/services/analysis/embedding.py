@@ -8,8 +8,8 @@ from sklearn.decomposition import PCA
 from sklearn.manifold import TSNE
 from sklearn.neighbors import NearestNeighbors
 
-from .loader import (BAD_LABEL, CONFIDENCE_COLUMN, PREDICTION_COLUMN, SCORE_COLUMN, InvalidResults, describe_rows,
-                     parse_label, parse_score, read_csv)
+from .loader import (BAD_LABEL, CONFIDENCE_COLUMN, PREDICTION_COLUMN, PROBABILITY_COLUMN, SCORE_COLUMN, InvalidResults,
+                     describe_rows, parse_label, parse_score, read_csv)
 from .overview import MAX_POINTS, MISSING, describe_column, read_rows, sample_rows
 
 EMBEDDING_COLUMN = re.compile(r'emb_.+')
@@ -39,7 +39,7 @@ def is_label(name):
 
 def is_output(name):
     return (is_label(name) or name.lower() in ID_COLUMNS or
-            bool(CONFIDENCE_COLUMN.fullmatch(name) or SCORE_COLUMN.fullmatch(name)))
+            any(column.fullmatch(name) for column in (CONFIDENCE_COLUMN, PROBABILITY_COLUMN, SCORE_COLUMN)))
 
 
 def _parse(reader, *limits):

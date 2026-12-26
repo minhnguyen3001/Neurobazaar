@@ -2,6 +2,7 @@
 import functools
 import io
 
+from django.conf import settings
 from django.test import SimpleTestCase
 
 from examples.make_real_examples import digits_results, wine
@@ -28,9 +29,10 @@ def classification_only_csv():
 
 class ExampleTests(SimpleTestCase):
     def test_digits_file_supports_every_analysis(self):
-        results = load_results(io.BytesIO(digits_csv()), 10**6, 20, 100)
+        results = load_results(io.BytesIO(digits_csv()), 10**6, 20, 100, 10**6)
         self.assertEqual(results['problems'], {'ood': [], 'classification': []})
-        self.assertEqual(results['confidence_problems'], [])
+        self.assertEqual((results['confidence_problems'], results['probability_problems']), ([], []))
+        self.assertLessEqual(len(digits_table().columns), settings.ANALYSIS_MAX_COLUMNS)  # Fits the other pages
         is_ood, scores = results['ood']
         self.assertEqual((int((~is_ood).sum()), int(is_ood.sum())), (506, 533))
         for name, values in scores.items():

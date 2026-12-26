@@ -19,6 +19,7 @@ from home.models import Datasets, Datastores, LocalFSDatastores, MongoDBDatastor
 from neurobazaar.services import parsed_files
 from neurobazaar.services.analysis.calibration import describe_model, summarize_confidence
 from neurobazaar.services.analysis.classification import count_matrix, describe_classes, summarize_model
+from neurobazaar.services.analysis.curves import curve_points, describe_curves
 from neurobazaar.services.analysis.drift import chart as drift_chart, compare, load_columns
 from neurobazaar.services.analysis.embedding import (MAX_TSNE_POINTS, color_options, default_color, describe_colors,
                                                      load_features, project)
@@ -320,12 +321,13 @@ def dataset_analysis(request, dataset_id):
     dataset = get_dataset_or_404(visible_datasets(request.user), dataset_id)
     context = {'dataset': dataset, 'username': request.user.username}
     results, problems = read_dataset(dataset, load_results, settings.ANALYSIS_MAX_ROWS, settings.ANALYSIS_MAX_METHODS,
-                                     settings.ANALYSIS_MAX_CLASSES)
+                                     settings.ANALYSIS_MAX_CLASSES, settings.ANALYSIS_MAX_CELLS)
     if problems:
         return render(request, 'analysis.html', {**context, 'problems': problems})
 
     context['unavailable'] = results['problems']
     context['confidence_problems'] = results['confidence_problems']
+    context['probability_problems'] = results['probability_problems']
     if results['ood']:
         is_ood, scores = results['ood']
         inverted = request.GET.getlist('invert')
@@ -365,6 +367,17 @@ def dataset_analysis(request, dataset_id):
         if selected in correct:
             context['calibration'] = {'model': selected,
                                       **describe_model(correct[selected], results['confidence'][selected])}
+        context['curve_models'] = list(results['probabilities'])
+        if selected in results['probabilities']:
+            probabilities = results['probabilities'][selected]
+            rows, macro = describe_curves(data['y_true'], probabilities, data['classes'])
+            context['curves'] = {'classes': rows, 'macro': macro}
+            # Selected by position, because a class name can be any text
+            by_position = {str(row['index']): row for row in rows if row['auroc'] is not None}
+            if by_position:
+                row = by_position.get(request.GET.get('class'), next(iter(by_position.values())))
+                context['curve_data'] = {'model': selected, **row,
+                                         **curve_points(data['y_true'] == row['index'], probabilities[row['index']])}
     return render(request, 'analysis.html', context)
 
 @login_required

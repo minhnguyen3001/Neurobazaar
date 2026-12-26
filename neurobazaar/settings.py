@@ -110,7 +110,7 @@ ANALYSIS_MAX_METHODS = 20  # Score columns, and separately prediction columns
 ANALYSIS_MAX_CLASSES = 100
 ANALYSIS_MAX_COLUMNS = 100  # Overview only
 ANALYSIS_MAX_FEATURES = 2100  # Columns of a file on the embedding page: room for 2,048 features and the labels
-ANALYSIS_MAX_CELLS = 5_000_000  # Rows x columns, for both pages, bounds the memory and time of one request
+ANALYSIS_MAX_CELLS = 5_000_000  # Rows x columns, bounds the memory and time of one request. On the Analyze page: of the probability columns
 
 # Password validation
 # https://docs.djangoproject.com/en/1.11/ref/settings/#auth-password-validators

@@ -10,10 +10,11 @@ from sklearn.metrics import (accuracy_score, average_precision_score, balanced_a
                              confusion_matrix, precision_recall_fscore_support, roc_auc_score)
 
 from home import views
-from home.test_examples import classification_only_csv, digits_csv
+from home.test_examples import classification_only_csv, digits_csv, digits_table
 from home.tests import AppTestCase
 from neurobazaar.services.analysis.calibration import describe_model, summarize_confidence
 from neurobazaar.services.analysis.classification import count_matrix, describe_classes, summarize_model
+from neurobazaar.services.analysis.curves import curve_points, describe_curves
 from neurobazaar.services.analysis.loader import InvalidResults, load_results
 from neurobazaar.services.analysis.ood import analyze_method, count_curve, summarize, thin_curve
 
@@ -118,7 +119,7 @@ class MetricTests(SimpleTestCase):
 class LoaderTests(SimpleTestCase):
     def load(self, text, max_rows=100, max_methods=3):
         content = text if isinstance(text, bytes) else text.encode()
-        results = load_results(io.BytesIO(content), max_rows, max_methods, 3)
+        results = load_results(io.BytesIO(content), max_rows, max_methods, 3, 1000)
         if results['ood'] is None:
             raise InvalidResults(*results['problems']['ood'])
         return results['ood']
@@ -224,7 +225,7 @@ class ClassificationMetricTests(SimpleTestCase):
 
 class ClassificationLoaderTests(SimpleTestCase):
     def load(self, text, max_rows=100):
-        return load_results(io.BytesIO(text.encode()), max_rows, 3, 3)
+        return load_results(io.BytesIO(text.encode()), max_rows, 3, 3, 1000)
 
     def labels(self, text):
         """The labels of each column, decoded."""
@@ -377,7 +378,7 @@ class CalibrationMetricTests(SimpleTestCase):
 
 class ConfidenceLoaderTests(SimpleTestCase):
     def load(self, text):
-        return load_results(io.BytesIO(text.encode()), 100, 3, 3)
+        return load_results(io.BytesIO(text.encode()), 100, 3, 3, 1000)
 
     def test_columns_are_paired_by_suffix(self):
         results = self.load('confidence_b,y_true,y_pred,y_pred_b,confidence\n0,a,a,a,1\n.25,a,a,a,5e-1\n')
@@ -425,6 +426,134 @@ class ConfidenceLoaderTests(SimpleTestCase):
         bad_scores = self.load('is_ood,ood_score,y_true,y_pred,confidence\n0,x,a,a,.5\n1,1,,,\n')
         self.assertIsNone(bad_scores['ood'])
         self.assertEqual(list(bad_scores['confidence']), ['y_pred'])
+
+
+class ClassCurveTests(SimpleTestCase):
+    def describe(self, y_true, probability, n_classes=2):
+        y_true = np.array(y_true)
+        return describe_curves(y_true, {0: np.array(probability, dtype=float)}, list('abc')[:n_classes])
+
+    def test_hand_computed_values_with_ties(self):
+        # Descending: a at .9, then a and b tied at .5, then b at .1
+        rows, macro = self.describe([0, 0, 1, 1], [0.9, 0.5, 0.5, 0.1])
+        self.assertAlmostEqual(rows[0]['auroc'], 3.5 / 4)  # A tied pair counts half
+        self.assertAlmostEqual(rows[0]['average_precision'], 0.5 * 1 + 0.5 * 2 / 3)
+        self.assertEqual((rows[0]['name'], rows[0]['positives'], rows[0]['prevalence']), ('a', 2, 0.5))
+        self.assertEqual(macro, {'count': 1, 'auroc': rows[0]['auroc'], 'average_precision': rows[0]['average_precision']})
+
+    def test_equal_probabilities_are_random(self):
+        rows, _ = self.describe([0, 1, 1, 1], [0.2] * 4)
+        self.assertEqual((rows[0]['auroc'], rows[0]['average_precision']), (0.5, 0.25))
+
+    def test_undefined_classes_are_left_out_of_the_averages(self):
+        y_true = np.array([0, 0, 1])
+        rows, macro = describe_curves(y_true, {2: np.array([.1, .2, .3]), 0: np.array([.9, .8, .1]),
+                                               1: np.array([.1, .2, .1])}, ['a', 'b', 'c'])
+        self.assertEqual([row['name'] for row in rows], ['a', 'b', 'c'])
+        self.assertEqual((rows[2]['positives'], rows[2]['auroc'], rows[2]['average_precision']), (0, None, None))
+        self.assertEqual((rows[0]['auroc'], rows[1]['auroc']), (1, 0.25))
+        self.assertEqual((macro['count'], macro['auroc']), (2, 0.625))
+
+    def test_only_one_class(self):
+        rows, macro = self.describe([0, 0], [0.4, 0.6], 1)
+        self.assertEqual((rows[0]['auroc'], rows[0]['average_precision'], macro), (None, None, None))
+
+    def test_curve_points(self):
+        self.assertEqual(curve_points(np.array([True, True, False, False]), np.array([.9, .5, .5, .1])),
+                         {'tp': [0, 1, 2, 2], 'fp': [0, 0, 1, 2], 'omitted': 0})
+        rng = np.random.default_rng(0)
+        long = curve_points(rng.random(5000) < 0.1, rng.random(5000))
+        self.assertEqual(len(long['tp']) + long['omitted'], 5001)
+        self.assertLessEqual(len(long['tp']), 501)
+
+    def test_example_agrees_with_scikit_learn(self):
+        data = load_results(io.BytesIO(digits_csv()), 10**6, 20, 100, 10**6)
+        table = digits_table().query('is_ood == 0')
+        for model in ('logreg', 'forest'):
+            rows, macro = describe_curves(data['classification']['y_true'], data['probabilities'][f'y_pred_{model}'],
+                                          data['classification']['classes'])
+            self.assertEqual([row['name'] for row in rows], list('0123456'))
+            for row in rows:
+                positive, values = table['y_true'] == int(row['name']), table[f'probability_{model}:{row["name"]}']
+                self.assertAlmostEqual(row['auroc'], roc_auc_score(positive, values), places=12)
+                self.assertAlmostEqual(row['average_precision'], average_precision_score(positive, values), places=12)
+            self.assertAlmostEqual(macro['auroc'], np.mean([row['auroc'] for row in rows]))
+
+
+class ProbabilityLoaderTests(SimpleTestCase):
+    def load(self, text, max_cells=1000):
+        return load_results(io.BytesIO(text.encode()), 100, 3, 3, max_cells)
+
+    def values(self, results):
+        """{prediction column: {class name: probabilities}}"""
+        return {model: {results['classification']['classes'][i]: values.tolist() for i, values in columns.items()}
+                for model, columns in results['probabilities'].items()}
+
+    def test_columns_are_paired_by_model_and_class(self):
+        results = self.load('probability_m: b ,y_true,y_pred,y_pred_m,probability:b,probability:a,probability_m:a\n'
+                            '0,a,a,a,.1,.8,1\n1,b,a,b,.2,.9,5e-1\n')
+        self.assertEqual(self.values(results), {'y_pred': {'a': [.8, .9], 'b': [.1, .2]},
+                                                'y_pred_m': {'a': [1, .5], 'b': [0, 1]}})
+        self.assertEqual(results['probability_problems'], [])
+
+    def test_colons_in_models_and_classes(self):
+        results = self.load('y_true,y_pred_m:1,probability_m:1:a:b,probability_m:1:c\na:b,c,.5,.4\n')
+        self.assertEqual(self.values(results), {'y_pred_m:1': {'a:b': [.5], 'c': [.4]}})
+        # Class b:c of model m, or class c of model m:b
+        results = self.load('y_true,y_pred_m,y_pred_m:b,probability_m:b:c\nc,b:c,c,.5\n')
+        self.assertEqual(results['probabilities'], {})
+        self.assertIn('Column probability_m:b:c is ambiguous', results['probability_problems'][0])
+
+    def test_only_id_rows_are_used(self):
+        results = self.load('is_ood,ood_score,y_true,y_pred,probability:a,probability:b\n0,1,a,a,.5,.6\n1,2,,,,7\n0,4,b,b,.6,.4\n')
+        self.assertEqual(self.values(results), {'y_pred': {'a': [.5, .6], 'b': [.6, .4]}})
+        self.assertEqual(results['probability_problems'], [])
+
+    def test_incomplete_and_unused_columns_do_not_block_other_models(self):
+        results = self.load('y_true,y_pred,y_pred_b,y_pred_c,probability:a,probability:b,probability:z,probability_b:a,'
+                            'probability_x:a\na,a,a,a,.5,.5,x,.5,x\nb,a,a,b,.5,.5,x,.5,x\n')
+        self.assertEqual(self.values(results), {'y_pred': {'a': [.5, .5], 'b': [.5, .5]}})
+        self.assertEqual(results['probability_problems'], [
+            'Model y_pred_b has no curves, because these classes have no probability column: b.',
+            'Model y_pred_c is unavailable, because it has no probability column.',
+            'Not used, because the file has no such class: probability:z.',
+            'Not used, because the file has no prediction column for them: probability_x:a.'])
+
+    def test_a_class_that_only_another_model_predicts_is_not_needed(self):
+        results = self.load('y_true,y_pred,y_pred_b,probability:a\na,a,c,.5\n')
+        self.assertEqual(self.values(results), {'y_pred': {'a': [.5]}})
+
+    def test_problems_block_only_the_curves(self):
+        header = 'is_ood,ood_score,y_true,y_pred,confidence,probability:a,probability:b\n'
+        cases = {
+            'bad values': (header + '0,1,a,a,1,,.5\n1,2,,,,,\n0,1,b,a,1,nan,.5\n0,1,a,a,1,inf,.5\n0,1,a,a,1,x,.5\n'
+                           '0,1,a,a,1,-0.1,.5\n0,1,a,a,1,1.01,.5\n0,1,a,a,1,95%,1_0\n0,1,a,a,1,1,1\n', 1000,
+                           ['Column probability:a: 7 rows (first at line 2)', 'Column probability:b: 1 row (first at line 9)']),
+            'duplicate': (header.replace('probability:b', 'probability: a') + '0,1,a,a,1,.5,.5\n1,2,,,,,\n', 1000,
+                          ['Column probability: a repeats class a of model y_pred']),
+            'no column': ('is_ood,ood_score,y_true,y_pred,confidence\n0,1,a,a,1\n1,2,,,\n', 1000,
+                          ['There is no probability column']),
+            'too many values': (header + '0,1,a,a,1,.5,.5\n1,2,,,,,\n0,1,b,a,1,.5,.5\n', 5, ['more than 5 values']),
+        }
+        for name, (text, max_cells, expected) in cases.items():
+            with self.subTest(name):
+                results = self.load(text, max_cells)
+                self.assertEqual(results['probabilities'], {})
+                self.assertEqual(len(results['probability_problems']), len(expected))
+                for part, problem in zip(expected, results['probability_problems']):
+                    self.assertIn(part, problem)
+                self.assertIsNotNone(results['ood'])
+                self.assertEqual(list(results['confidence']), ['y_pred'])
+                self.assertEqual((results['problems'], results['confidence_problems']), ({'ood': [], 'classification': []}, []))
+
+    def test_cell_limit_is_inclusive(self):
+        text = 'y_true,y_pred,probability:a,probability:b\na,a,.5,.5\nb,a,.5,.5\n'
+        self.assertEqual(list(self.load(text, 4)['probabilities']), ['y_pred'])
+        self.assertEqual(self.load(text, 3)['probabilities'], {})
+
+    def test_needs_valid_classification(self):
+        for text in ('y_true,y_pred,probability:a\n,a,.5\n', 'is_ood,ood_score,probability:a\n0,1,.5\n1,2,.5\n'):
+            self.assertEqual(self.load(text)['probabilities'], {})
 
 
 class AnalysisViewTests(AppTestCase):
@@ -567,3 +696,39 @@ class AnalysisViewTests(AppTestCase):
         self.assertContains(response, 'id="calibration-data"')
         self.assertContains(response, 'n/a')  # AUROC: every prediction is correct
         self.assertNotContains(response, 'y_pred_<b>')
+
+    def test_class_curves(self):
+        dataset = self.make_dataset(content=digits_csv())
+        response = self.get(self.owner, dataset, model='y_pred_forest', **{'class': '3'})
+        self.assertContains(response, 'id="curve-data"')
+        curves, data = response.context['curves'], response.context['curve_data']
+        self.assertEqual((curves['macro']['count'], len(curves['classes'])), (7, 7))
+        self.assertEqual((data['model'], data['name']), ('y_pred_forest', '3'))
+        self.assertEqual((data['tp'][-1], data['fp'][-1]), (data['positives'], 506 - data['positives']))
+        for value in ('99', 'x', ''):
+            response = self.get(self.owner, dataset, **{'class': value})
+            self.assertEqual((response.context['curve_data']['model'], response.context['curve_data']['name']),
+                             ('y_pred_logreg', '0'))
+
+    def test_class_names_are_escaped(self):
+        name = '</script><script>alert(1)</script>'
+        content = f'y_true,y_pred,probability:{name},probability:b,probability:<i>\n{name},b,.5,.5,1\nb,b,.5,.5,1\n'
+        response = self.get(self.owner, self.make_dataset(content=content.encode()))
+        self.assertEqual(response.context['curve_data']['name'], name)
+        self.assertNotContains(response, '<script>alert(1)')
+        self.assertNotContains(response, 'probability:<i>')
+
+    def test_classes_and_models_without_curves(self):
+        content = (b'y_true,y_pred,y_pred_b,probability:a,probability:b,probability:c\n'
+                   b'a,c,a,.5,.5,.5\nb,b,a,.5,.5,.5\n')
+        dataset = self.make_dataset(content=content)
+        response = self.get(self.owner, dataset, **{'class': '2'})  # c is predicted but never actual
+        self.assertContains(response, 'no rows of this class')
+        self.assertEqual(response.context['curve_data']['name'], 'a')
+        response = self.get(self.owner, dataset, model='y_pred_b')
+        self.assertContains(response, 'Model y_pred_b is unavailable, because it has no probability column.')
+        self.assertContains(response, 'id="curves-heading"')
+        self.assertNotContains(response, 'id="curve-data"')
+        response = self.get(self.owner, self.make_dataset(content=b'y_true,y_pred,probability:a\na,a,1\n'))
+        self.assertContains(response, 'every row has this class')
+        self.assertNotContains(response, 'id="curve-data"')
