@@ -16,7 +16,6 @@ const selected_column = ref(null);
 
 const viewId = ref(null);
 
-// This would be need to be updated to interactively and automatically update the render_window, without the need for user_interaction, such as clicking on the application (render_window)
 wsClient.getRemote().Trame.getState().then((s) => {
     viewId.value = s.state.viewId;
     // Initial load of column_options
@@ -24,6 +23,12 @@ wsClient.getRemote().Trame.getState().then((s) => {
     //console.log("Initial column options from server state:", column_options.value);
     bins.value = s.state.bins || 5;
     console.log("Initial bins from server state:", bins.value);
+});
+
+// The server pushes only the keys it changed, such as the columns of an uploaded file
+wsClient.getRemote().Trame.subscribeToStateUpdate(([state]) => {
+    if (state.column_options) column_options.value = state.column_options;
+    if (state.selected_column) selected_column.value = state.selected_column;
 });
 
 watch(
@@ -57,18 +62,6 @@ watch(
             ]);
         }
     }
-)
-
-watch(
-    () => column_options,
-    async (newVal, oldVal) => {
-        //console.log("column_options changed from", oldVal, "to", newVal);
-        const s = await wsClient.getRemote().Trame.getState();
-        //console.log("Resolved new state:", s);
-        column_options.value = s.state.column_options || [];
-        //console.log("Updated column options from server state:", column_options.value);
-    },
-    { deep: true }
 )
 
 watch(

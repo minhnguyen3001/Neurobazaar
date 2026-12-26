@@ -36,9 +36,6 @@ class HistogramApp:
         # Register WebSocket message handler
         self.server.websocket_on_message = self.on_message
 
-        # Debugging purposes
-        self.call_count = 0 
-
     def histogram_vtk(self):
         """
         Setup VTK histogram visualization.
@@ -95,8 +92,12 @@ class HistogramApp:
             self.arrX.InsertNextValue(self.bin_edges[i])
             self.arrY.InsertNextValue(self.hist[i])
 
+        # The chart caches each array's range: without these the axes keep fitting the previous data
+        self.arrX.Modified()
+        self.arrY.Modified()
         self.table.Modified()
-        self.renderWindow.Render()
+        self.chart.RecalculateBounds()
+        self.client_view.update()  # Renders and pushes the new image to the browser
 
     @change("bins")
     def on_bins_change(self, bins, **kwargs):
@@ -122,8 +123,6 @@ class HistogramApp:
                 self.server.state.column_options = df.columns.tolist()
                 print(f"Column options updated: {self.server.state.column_options}")
 
-                self.on_column_options_change(self.server.state.column_options)
-
                 # Select the first column by default
                 self.server.state.selected_column = self.server.state.column_options[0] 
                 print(f"Selected column: {self.server.state.selected_column}")
@@ -139,22 +138,6 @@ class HistogramApp:
                 print(f"KeyError: {e} - Check the structure of file_input and the CSV file.")
             except Exception as e:
                 print(f"An error occurred (file_input): {e}")
-
-    @change("column_options")
-    def on_column_options_change(self, column_options, **kwargs):
-        """
-        Handler for column options changes.
-        """
-        # Prevent the method from being called indefinitely
-        if self.call_count >= 5:
-            print("on_column_options_change has been called 5 times. It will not be called again.")
-            return
-
-        self.server.state.column_options = column_options
-        self.server.state.dirty('column_options')
-        print("Column options sent to the client")
-
-        self.call_count += 1
 
     @change("selected_column")
     def on_selected_column_change(self, selected_column, **kwargs):
