@@ -104,7 +104,7 @@ Minh/, djangotesting/   experiments
 
 ## Limitations
 
-- **Not ready for public deployment.** MongoDB datastore passwords are stored unencrypted, and `npm audit` reports findings that need major upgrades.
+- **Not ready for public deployment.** MongoDB datastore passwords are stored unencrypted, and the `vue-vtk-js` library ships old copies of some code inside it, which `npm audit` cannot see.
 - **Large files are slow to open the first time.** A file with 5 million values takes about 5 seconds and up to 750 MB of memory. Each server process then keeps the parsed contents of up to 50 MB of recently viewed files (`NEUROBAZAAR_CACHE_MB`), which can take about 9 times that in memory. A file larger than this limit is read again on every request.
 - Only comma-separated CSV is read, not semicolon-separated files. ID-like numbers are treated as numbers.
 - A file may have up to 1,000,000 rows by default. Larger files are refused, not cut off.
