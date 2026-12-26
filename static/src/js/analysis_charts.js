@@ -1,4 +1,4 @@
-// SVG helpers shared by the charts of templates/analysis.html
+// SVG helpers shared by the charts of templates/analysis.html and templates/overview.html
 const analysisCharts = (function () {
     const BLUE = '#2a78d6';
     const ORANGE = '#eb6834';
@@ -26,14 +26,14 @@ const analysisCharts = (function () {
     }
 
     // Draws the frame, grid and axis labels, and returns the SVG with its two scales
-    function chart(id, width, height, title, xRange, yMax, xLabel, yLabel) {
+    function chart(id, width, height, title, xRange, yMax, xLabel, yLabel, yMin = 0) {
         const box = { left: 62, right: width - 16, top: 34, bottom: height - 46 };
         const svg = add(document.getElementById(id), 'svg',
             { viewBox: `0 0 ${width} ${height}`, class: 'chart', role: 'img', 'aria-label': title });
         add(svg, 'title', {}, title);
         const x = value => box.left + (value - xRange[0]) / (xRange[1] - xRange[0]) * (box.right - box.left);
-        const y = value => box.bottom - value / yMax * (box.bottom - box.top);
-        for (const value of ticks(0, yMax)) {
+        const y = value => box.bottom - (value - yMin) / (yMax - yMin) * (box.bottom - box.top);
+        for (const value of ticks(yMin, yMax)) {
             add(svg, 'line', { x1: box.left, x2: box.right, y1: y(value), y2: y(value), stroke: value ? '#dee2e6' : '#6c757d' });
             add(svg, 'text', { x: box.left - 8, y: y(value) + 4, 'text-anchor': 'end' }, short(value, 10));
         }

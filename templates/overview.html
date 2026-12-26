@@ -1,0 +1,283 @@
+{% extends 'base.html' %}
+
+{% block title %}Overview of {{ dataset.Name }}{% endblock title %}
+{% block nav4 %} d-none {% endblock nav4 %}
+{% block body %}
+
+<!-- Masthead-->
+<header class="masthead analysis-masthead">
+    <div class="container">
+        <h1 class="h2 mb-0">Dataset Overview</h1>
+        <div class="text-break">{{ dataset.Name }}</div>
+    </div>
+</header>
+
+<main class="container py-4 analysis">
+    <a class="link-dark" href="{% url 'datasets' %}">&larr; Back to datasets</a>
+
+    {% if problems %}
+    <div class="alert alert-danger mt-3" role="alert">
+        <strong>This file cannot be shown.</strong>
+        <ul class="mb-0">
+            {% for problem in problems %}<li class="text-break">{{ problem }}</li>{% endfor %}
+        </ul>
+    </div>
+    <p>Expected: a comma-separated CSV file in UTF-8 encoding with a header row.</p>
+    {% else %}
+
+    <section class="mt-3" aria-labelledby="summary-heading">
+        <h2 class="h4" id="summary-heading">Summary</h2>
+        <p><strong>{{ table.n_rows }} row{{ table.n_rows|pluralize }}</strong> and
+            <strong>{{ table.columns|length }} column{{ table.columns|length|pluralize }}</strong>.
+            {{ table.duplicate_rows }} duplicate row{{ table.duplicate_rows|pluralize }} (identical to an earlier row in every column).
+            {% if table.blank_lines %}{{ table.blank_lines }} blank line{{ table.blank_lines|pluralize:" is,s are" }} not counted as rows.{% endif %}</p>
+        {% if table.repeated_names %}
+        <div class="alert alert-warning text-break">Column names that appear more than once: {{ table.repeated_names|join:", " }}.
+            Their position is added to tell them apart.</div>
+        {% endif %}
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Column</th>
+                        <th scope="col">Type</th>
+                        <th scope="col" class="text-end">Missing</th>
+                        <th scope="col" class="text-end">Distinct values</th>
+                        <th scope="col" class="name">Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for column in table.columns %}
+                    <tr>
+                        <th scope="row" class="text-break name">{{ column.name }}</th>
+                        <td>{{ column.type }}</td>
+                        <td class="text-end text-nowrap">{{ column.missing }} ({{ column.missing_percent|floatformat:1 }}%)</td>
+                        <td class="text-end">{{ column.distinct }}</td>
+                        <td class="text-break">{% for note in column.notes %}{{ note }}{% endfor %}
+                            {% if column.non_finite %}{{ column.non_finite }} infinite value{{ column.non_finite|pluralize }}.{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <details>
+            <summary>How the columns are read</summary>
+            <ul class="mt-2">
+                <li><strong>Missing</strong>: an empty cell, or one of {{ missing_spellings|join:", " }}, in upper or lower case and
+                    with or without spaces around it.</li>
+                <li><strong>Distinct values</strong> are compared as written, without the missing ones: 1 and 1.0 are two values.</li>
+                <li><strong>numeric</strong>: at least 80% of the values are numbers. Any other value is reported in the notes.</li>
+                <li><strong>boolean</strong>: only true and false. A column of 0 and 1 is numeric.</li>
+                <li><strong>date</strong>: only dates written as YYYY-MM-DD, with or without a time. Other formats are ambiguous
+                    and stay text.</li>
+                <li><strong>categorical</strong>: at most 50 distinct values, which occur twice or more on average.
+                    <strong>text</strong>: everything else. <strong>empty</strong>: every value is missing.</li>
+            </ul>
+        </details>
+    </section>
+
+    <section class="mt-5" aria-labelledby="numeric-heading">
+        <h2 class="h4" id="numeric-heading">Numeric columns</h2>
+        {% if numeric %}
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Column</th>
+                        <th scope="col" class="text-end">Minimum</th>
+                        <th scope="col" class="text-end">First quartile</th>
+                        <th scope="col" class="text-end">Median</th>
+                        <th scope="col" class="text-end">Third quartile</th>
+                        <th scope="col" class="text-end">Maximum</th>
+                        <th scope="col" class="text-end">Mean</th>
+                        <th scope="col" class="text-end">Standard deviation</th>
+                        <th scope="col" class="text-end">Outlier candidates</th>
+                        <th scope="col" class="text-end">Infinite values</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for column in numeric %}{% with s=column.stats %}
+                    <tr>
+                        <th scope="row" class="text-break name">{{ column.name }}</th>
+                        <td class="text-end">{{ s.min|stringformat:".6g"|default:"n/a" }}</td>
+                        <td class="text-end">{{ s.q1|stringformat:".6g"|default:"n/a" }}</td>
+                        <td class="text-end">{{ s.median|stringformat:".6g"|default:"n/a" }}</td>
+                        <td class="text-end">{{ s.q3|stringformat:".6g"|default:"n/a" }}</td>
+                        <td class="text-end">{{ s.max|stringformat:".6g"|default:"n/a" }}</td>
+                        <td class="text-end">{{ s.mean|stringformat:".6g"|default:"n/a" }}</td>
+                        <td class="text-end">{{ s.std|stringformat:".6g"|default:"n/a" }}</td>
+                        <td class="text-end">{% if s %}{{ s.outliers }}{% else %}n/a{% endif %}</td>
+                        <td class="text-end">{{ column.non_finite }}</td>
+                    </tr>
+                    {% endwith %}{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="text-muted">Statistics use the finite numbers only and are rounded to 6 significant digits. Quartiles are interpolated
+            linearly. The standard deviation is the sample one (n &minus; 1).
+            <strong>Outlier candidates</strong> lie more than 1.5 &times; IQR below the first or above the third quartile, where IQR is the
+            distance between those quartiles. They are values to check, not errors.</p>
+        {% else %}<p>There are no numeric columns.</p>{% endif %}
+    </section>
+
+    {% if other_columns %}
+    <section class="mt-5" aria-labelledby="values-heading">
+        <h2 class="h4" id="values-heading">Most frequent values of the other columns</h2>
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Column</th>
+                        <th scope="col">Up to 10 most frequent values (number of rows)</th>
+                        <th scope="col">Other</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for column in other_columns %}
+                    <tr>
+                        <th scope="row" class="text-break name">{{ column.name }}</th>
+                        <td class="text-break">{% for item in column.top %}{{ item.value|truncatechars:40 }}&nbsp;({{ item.count }}){% if not forloop.last %} &middot; {% endif %}{% endfor %}</td>
+                        <td>{% if column.other %}{{ column.other.count }} row{{ column.other.count|pluralize }} with
+                            {{ column.other.distinct }} other value{{ column.other.distinct|pluralize }}{% else %}none{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+
+    {# One form for all charts, so updating one keeps the selections of the others #}
+    <form method="get">
+    <noscript><div class="alert alert-warning mt-5">The charts need JavaScript.</div></noscript>
+    <section class="mt-5" aria-labelledby="column-heading">
+        <h2 class="h4 text-break" id="column-heading">Distribution of {{ selected.name }}</h2>
+        <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+            <div class="picker">
+                <label class="form-label mb-1" for="column">Column</label>
+                <select class="form-select" id="column" name="column" autocomplete="off">
+                    {% for column in table.columns %}<option value="{{ forloop.counter0 }}"{% if column is selected %} selected{% endif %}>{{ column.name|truncatechars:80 }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary" formaction="#column-heading">Update</button>
+        </div>
+        {% with chart=chart_data.column %}
+        {% if not chart %}
+        <p>{% if not selected.distinct %}Every value is missing, so there is nothing to draw.
+            {% elif selected.type == 'numeric' %}There is no chart, because the column has no finite numbers or their range is too extreme to draw.
+            {% else %}There is no chart, because all {{ selected.distinct }} values are different.{% endif %}</p>
+        {% elif chart.bars %}
+        <p>Number of rows with each value.
+            {% if selected.missing %}{{ selected.missing }} missing value{{ selected.missing|pluralize:" is,s are" }} not shown.{% endif %}</p>
+        <div id="bars"></div>
+        {% else %}
+        <p>The box spans the first to the third quartile, with a thick line at the median. The whiskers reach the furthest values within
+            1.5 &times; IQR of the box, and circles are outlier candidates.
+            {{ selected.stats.count }} finite number{{ selected.stats.count|pluralize:" is,s are" }} shown.
+            {% if chart.outliers_omitted %}{{ chart.outliers_omitted }} of the distinct outlier candidates are not drawn, to keep the page
+            fast.{% endif %}</p>
+        {# One scroll area, so the two stay aligned on narrow screens #}
+        <div class="table-responsive"><div class="wide"><div id="box-plot"></div><div id="histogram"></div></div></div>
+        {% endif %}
+        {% endwith %}
+    </section>
+
+    <section class="mt-5" aria-labelledby="scatter-heading">
+        <h2 class="h4" id="scatter-heading">Scatter plot</h2>
+        {% if axes %}
+        <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+            <div class="picker">
+                <label class="form-label mb-1" for="x">Horizontal axis</label>
+                <select class="form-select" id="x" name="x" autocomplete="off">
+                    {% for column in table.columns %}{% if column.type == 'numeric' %}<option value="{{ forloop.counter0 }}"{% if column is axes.0 %} selected{% endif %}>{{ column.name|truncatechars:80 }}</option>
+                    {% endif %}{% endfor %}
+                </select>
+            </div>
+            <div class="picker">
+                <label class="form-label mb-1" for="y">Vertical axis</label>
+                <select class="form-select" id="y" name="y" autocomplete="off">
+                    {% for column in table.columns %}{% if column.type == 'numeric' %}<option value="{{ forloop.counter0 }}"{% if column is axes.1 %} selected{% endif %}>{{ column.name|truncatechars:80 }}</option>
+                    {% endif %}{% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary" formaction="#scatter-heading">Update</button>
+        </div>
+        {% with plot=chart_data.scatter %}
+        {% if plot %}
+        <p>{{ plot.total }} row{{ plot.total|pluralize:" has,s have" }} a finite number in both columns.
+            {% if plot.total > plot.points|length %}To keep the page fast, {{ plot.points|length }} of them are drawn: a random sample that is the
+            same on every visit. The axes cover all of them, and every statistic on this page uses all rows.{% endif %}</p>
+        <div id="scatter"></div>
+        {% else %}<p>There is no plot, because no row has a finite number in both columns or their range is too extreme to draw.</p>{% endif %}
+        {% endwith %}
+        {% else %}<p>A scatter plot needs at least two numeric columns.</p>{% endif %}
+    </section>
+    </form>
+
+    <section class="mt-5" aria-labelledby="correlation-heading">
+        <h2 class="h4" id="correlation-heading">Correlation</h2>
+        {% if correlation %}
+        <p>Pearson correlation of each pair of numeric columns, from &minus;1 to 1, and below it the number of rows used: those with a finite
+            number in both columns. Blue is positive, orange is negative, and darker is stronger. n/a: there are fewer than two such rows,
+            a column is constant in them, or its numbers are too extreme. It measures only linear relations, and does not show that one column causes the other.</p>
+        {% if correlation.omitted %}
+        <div class="alert alert-warning text-break">Only the first {{ correlation.names|length }} numeric columns are shown. Omitted:
+            {{ correlation.omitted|join:", " }}.</div>
+        {% endif %}
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="correlation-heading">
+            <table class="table table-bordered text-center align-middle w-auto matrix">
+                <thead>
+                    <tr>
+                        <td></td>
+                        {% for name in correlation.names %}<th scope="col">{{ name }}</th>{% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in correlation.rows %}
+                    <tr>
+                        <th scope="row">{{ row.name }}</th>
+                        {% for cell in row.cells %}<td style="background: rgb({% if cell.value < 0 %}235 104 52{% else %}42 120 214{% endif %} / {{ cell.shade }}%)">{% if cell.value is None %}n/a{% else %}{{ cell.value|floatformat:2 }}{% endif %}<div class="small">{{ cell.count }}</div></td>{% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}<p>A correlation needs at least two numeric columns.</p>{% endif %}
+    </section>
+
+    <section class="mt-5" aria-labelledby="preview-heading">
+        <h2 class="h4" id="preview-heading">First rows</h2>
+        <p>{{ table.preview|length }} of {{ table.n_rows }} row{{ table.n_rows|pluralize }}, as written in the file. Values longer than 80
+            characters are shortened.</p>
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="preview-heading">
+            <table class="table table-sm table-striped">
+                <thead>
+                    <tr>{% for column in table.columns %}<th scope="col">{{ column.name }}</th>{% endfor %}</tr>
+                </thead>
+                <tbody>
+                    {% for row in table.preview %}
+                    <tr>{% for value in row %}<td>{% if value %}{{ value|truncatechars:80 }}{% else %}<span class="text-muted">(empty)</span>{% endif %}</td>{% endfor %}</tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+</main>
+
+{% include 'analysis_style.html' %}
+<style>
+    .picker { max-width: 100%; }
+    .name { min-width: 11rem; }
+    .wide { min-width: 700px; }
+    #bars, #scatter { overflow-x: auto; }
+    #bars .chart, #scatter .chart { min-width: 700px; }
+</style>
+
+{% if not problems %}
+{{ chart_data|json_script:"overview-data" }}
+<script src="/static/src/js/analysis_charts.js"></script>
+<script src="/static/src/js/overview.js"></script>
+{% endif %}
+{% endblock body %}

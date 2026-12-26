@@ -17,6 +17,8 @@ from neurobazaar.services.analysis.calibration import describe_model, summarize_
 from neurobazaar.services.analysis.classification import count_matrix, describe_classes, summarize_model
 from neurobazaar.services.analysis.loader import InvalidResults, load_results
 from neurobazaar.services.analysis.ood import analyze_method, summarize
+from neurobazaar.services.analysis.overview import (MISSING, correlate, describe_chart, load_table, numeric_columns,
+                                                    scatter)
 from neurobazaar.services.datastorage.datastore_manager import getDataStoreManager
 
 # Create your views here.
@@ -184,6 +186,20 @@ def open_dataset(dataset):
         return None, f"File {dataset.Name} not found."
     return file_obj, None
 
+def read_dataset(dataset, load, *limits):
+    """Returns (what load makes of the file, None), or (None, the problems to show)."""
+    file_obj, error = open_dataset(dataset)
+    if error:
+        return None, [error]
+    # shortcut: the file is parsed again on every request, cache the result when large files feel slow
+    try:
+        return load(file_obj, *limits), None
+    except InvalidResults as e:
+        return None, e.args
+    except (OSError, PyMongoError):
+        logging.exception("Reading a dataset failed")
+        return None, [f"File {dataset.Name} could not be read."]
+
 def upload_dataset(request):
     """Stores the posted file, or returns the reason it was refused."""
     start_time = time.time()
@@ -270,18 +286,10 @@ def datasets(request):
 def dataset_analysis(request, dataset_id):
     dataset = get_dataset_or_404(visible_datasets(request.user), dataset_id)
     context = {'dataset': dataset, 'username': request.user.username}
-    file_obj, error = open_dataset(dataset)
-    if error:
-        return render(request, 'analysis.html', {**context, 'problems': [error]})
-    # shortcut: the file is parsed again on every request, cache the arrays when large files feel slow
-    try:
-        results = load_results(file_obj, settings.ANALYSIS_MAX_ROWS, settings.ANALYSIS_MAX_METHODS,
-                               settings.ANALYSIS_MAX_CLASSES)
-    except InvalidResults as e:
-        return render(request, 'analysis.html', {**context, 'problems': e.args})
-    except (OSError, PyMongoError):
-        logging.exception("Reading a dataset failed")
-        return render(request, 'analysis.html', {**context, 'problems': [f"File {dataset.Name} could not be read."]})
+    results, problems = read_dataset(dataset, load_results, settings.ANALYSIS_MAX_ROWS, settings.ANALYSIS_MAX_METHODS,
+                                     settings.ANALYSIS_MAX_CLASSES)
+    if problems:
+        return render(request, 'analysis.html', {**context, 'problems': problems})
 
     context['unavailable'] = results['problems']
     context['confidence_problems'] = results['confidence_problems']
@@ -325,6 +333,32 @@ def dataset_analysis(request, dataset_id):
             context['calibration'] = {'model': selected,
                                       **describe_model(correct[selected], results['confidence'][selected])}
     return render(request, 'analysis.html', context)
+
+@login_required
+def dataset_overview(request, dataset_id):
+    dataset = get_dataset_or_404(visible_datasets(request.user), dataset_id)
+    context = {'dataset': dataset, 'username': request.user.username}
+    table, problems = read_dataset(dataset, load_table, settings.ANALYSIS_MAX_ROWS, settings.ANALYSIS_MAX_COLUMNS,
+                                   settings.ANALYSIS_MAX_CELLS)
+    if problems:
+        return render(request, 'overview.html', {**context, 'problems': problems})
+
+    # Columns are selected by position, because names can repeat or be empty
+    by_position = {str(i): column for i, column in enumerate(table['columns'])}
+    numeric = numeric_columns(table['columns'])
+    selected = by_position.get(request.GET.get('column'), (numeric or table['columns'])[0])
+    chart = describe_chart(selected)
+    chart_data = {'column': chart and {'name': selected['name'], **chart}, 'scatter': None}
+    if len(numeric) > 1:
+        axes = [by_position.get(request.GET.get(axis)) for axis in ('x', 'y')]
+        axes = [column if column and column['type'] == 'numeric' else default for column, default in zip(axes, numeric)]
+        context['axes'] = axes
+        chart_data['scatter'] = scatter(*axes)
+    return render(request, 'overview.html', {
+        **context, 'table': table, 'selected': selected, 'numeric': numeric, 'chart_data': chart_data,
+        'other_columns': [column for column in table['columns'] if column['top']],
+        'correlation': correlate(table['columns']), 'missing_spellings': MISSING[1:],
+    })
 
 @login_required
 def workspaces(request):

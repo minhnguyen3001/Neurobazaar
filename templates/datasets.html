@@ -113,8 +113,9 @@
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </form>
-                                <!-- Analyze Button -->
+                                <!-- Explore and Analyze Buttons -->
                                 {% if file.Name|lower|slice:"-4:" == ".csv" %}
+                                <a href="{% url 'dataset_overview' file.UUID %}" class="btn btn-outline-primary me-1">Explore</a>
                                 <a href="{% url 'dataset_analysis' file.UUID %}" class="btn btn-outline-primary me-1">Analyze</a>
                                 {% endif %}
                                 <!-- Download Button -->
@@ -184,8 +185,9 @@
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </form>
-                                <!-- Analyze Button -->
+                                <!-- Explore and Analyze Buttons -->
                                 {% if file.Name|lower|slice:"-4:" == ".csv" %}
+                                <a href="{% url 'dataset_overview' file.UUID %}" class="btn btn-outline-primary me-1">Explore</a>
                                 <a href="{% url 'dataset_analysis' file.UUID %}" class="btn btn-outline-primary me-1">Analyze</a>
                                 {% endif %}
                                 <!-- Download Button -->
@@ -256,8 +258,9 @@
                                     </button>
                                 </form>
                                 {% endif %}
-                                <!-- Analyze Button -->
+                                <!-- Explore and Analyze Buttons -->
                                 {% if file.Name|lower|slice:"-4:" == ".csv" %}
+                                <a href="{% url 'dataset_overview' file.UUID %}" class="btn btn-outline-primary me-1">Explore</a>
                                 <a href="{% url 'dataset_analysis' file.UUID %}" class="btn btn-outline-primary me-1">Analyze</a>
                                 {% endif %}
                                 <!-- Download Button -->

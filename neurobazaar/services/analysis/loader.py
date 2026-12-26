@@ -33,6 +33,18 @@ def describe_rows(bad_rows, lines):
     return f"{count:,} row{'s' if count > 1 else ''} (first at line {lines[bad_rows[0]]})"
 
 
+def read_csv(file, parse):
+    """Calls parse with a CSV reader of a binary file. A file that is not CSV text raises InvalidResults."""
+    try:
+        # utf-8-sig: Excel starts its UTF-8 files with a byte order mark
+        with io.TextIOWrapper(file, encoding='utf-8-sig', newline='') as text:
+            return parse(csv.reader(text, strict=True))
+    except UnicodeDecodeError:
+        raise InvalidResults("The file is not a CSV text file in UTF-8 encoding.")
+    except csv.Error as e:
+        raise InvalidResults(f"The file is not a valid CSV file: {e}.")
+
+
 def load_results(file, max_rows, max_methods, max_classes):
     """Reads the OOD and classification columns of a binary CSV file.
 
@@ -45,14 +57,7 @@ def load_results(file, max_rows, max_methods, max_classes):
       classification columns, or when a confidence column is invalid.
     - confidence_problems: why confidence is empty, or which models and columns it leaves out.
     """
-    try:
-        # utf-8-sig: Excel starts its UTF-8 files with a byte order mark
-        with io.TextIOWrapper(file, encoding='utf-8-sig', newline='') as text:
-            return _parse(csv.reader(text, strict=True), max_rows, max_methods, max_classes)
-    except UnicodeDecodeError:
-        raise InvalidResults("The file is not a CSV text file in UTF-8 encoding.")
-    except csv.Error as e:
-        raise InvalidResults(f"The file is not a valid CSV file: {e}.")
+    return read_csv(file, lambda reader: _parse(reader, max_rows, max_methods, max_classes))
 
 
 def check_columns(header, label, columns, kind, names, limit):

@@ -9,5 +9,6 @@ urlpatterns = [
     path('workspaces/', views.workspaces, name='workspaces'),
     path('datasets/', views.datasets, name='datasets'),
     path('datasets/<uuid:dataset_id>/analysis/', views.dataset_analysis, name='dataset_analysis'),
+    path('datasets/<uuid:dataset_id>/overview/', views.dataset_overview, name='dataset_overview'),
     path('datastore/', views.datastore, name='datastore'),
 ]

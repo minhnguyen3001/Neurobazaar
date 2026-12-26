@@ -22,6 +22,7 @@
 - [Prerequisites](#prerequisites)
 - [Getting Started](#getting-started)
 - [Running the App](#running-the-app)
+- [Exploring a Dataset](#exploring-a-dataset)
 - [Analyzing OOD Detection Results](#analyzing-ood-detection-results)
 - [Analyzing Classification Results](#analyzing-classification-results)
 - [Building for Production](#building-for-production)
@@ -39,13 +40,14 @@ Neurobazaar started as a tool for visualizing Out-of-Distribution (OOD) detectio
 
 Works today:
 
+- **Dataset overview** of any CSV file: column types, missing values, duplicates, statistics, outlier candidates, distributions, correlations, scatter plots and a preview
 - **OOD results analysis** of a CSV of detector scores: AUROC, AUPR, FPR at 95% TPR, score histograms, ROC and precision-recall curves, an adjustable threshold and side-by-side method comparison
 - **Classification metrics** of a CSV of true and predicted classes: accuracy, balanced accuracy, macro and weighted precision, recall and F1, per-class metrics, confusion matrices and side-by-side model comparison
 - **Confidence and calibration** of the same models: reliability diagrams, calibration errors, top-label Brier score, confidence of correct and incorrect predictions, and accuracy at confidence thresholds
 - **Dataset storage** on the local filesystem or MongoDB GridFS, with public, private and favorite lists
 - **Experimental trame/VTK histogram apps**, run separately from the web app
 
-Planned: dataset exploration, embedding views.
+Planned: embedding views.
 
 ## Tech Stack
 
@@ -162,6 +164,17 @@ npm run dev
 
 Then open `http://127.0.0.1:8000/` in your browser.
 
+## Exploring a Dataset
+
+Upload any comma-separated CSV file with a header row on the Datasets page and click **Explore** in its row. The page describes every column and lets you pick a column to chart and two numeric columns to plot against each other.
+
+- Empty cells and `NA`, `N/A`, `#N/A`, `<NA>`, `NaN`, `null` and `None` (in any case) count as missing.
+- A column is numeric when at least 80% of its values are numbers. The other values are reported, and left out of the statistics.
+- Outlier candidates lie more than 1.5 × IQR outside the quartiles. They are values to check, not errors.
+- By default a file may have up to 1,000,000 rows (`NEUROBAZAAR_ANALYSIS_MAX_ROWS`), 100 columns and 5,000,000 values. Larger files are refused, not cut off.
+
+To try it, upload `examples/classification_synthetic.csv` (synthetic data).
+
 ## Analyzing OOD Detection Results
 
 1. Save your detector outputs as a CSV file with an `is_ood` column and one `ood_score_<method>` column per detection method. The full format is in [`examples/README.md`](examples/README.md).
@@ -199,7 +212,8 @@ DJANGO_DEBUG=1 python manage.py test
 - [x] Classification metrics and confusion matrices
 - [x] Confidence and calibration analysis
 - [ ] Model and experiment comparison
-- [ ] Dataset exploration and embedding views
+- [x] Dataset overview
+- [ ] Embedding views
 - [ ] CI
 
 ## Contributing
