@@ -19,7 +19,7 @@
         </div>
         <br> <br>
         {% for message in messages %}
-            <div class="alert {% if message.level_tag == 'error' %}alert-danger{% else %}alert-success{% endif %}" role="alert">{{ message }}</div>
+            <div class="alert text-break {% if message.level_tag == 'error' %}alert-danger{% else %}alert-success{% endif %}" role="alert">{{ message }}</div>
         {% endfor %}
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h3 class="section-heading text-uppercase mb-0">DataStores</h3>
@@ -31,7 +31,7 @@
                 {% csrf_token %}
                 <div class="mb-3">
                     <label class="form-label" for="database">Add Datastore :</label>
-                    <select class="form-control" id="database" name="database" onchange="showForm()">
+                    <select class="form-select" id="database" name="database" onchange="showForm()">
                         <option value="default">Select a Datastore</option>
                         <option value="filesystem">FileSystem</option>
                         <option value="mongodb">MongoDB</option>
@@ -83,55 +83,57 @@
         </div>
 
         <!-- Existing DataStores -->
-        <table class="table table-striped">
-            <thead>
-                <tr>
-                    <th>Datastore ID</th>
-                    <th>Datastore Name</th>
-                    <th>Datastore Type</th>
-                    <th>Date Created</th>
-                    <th>Connected</th>
-                    <th>Remove Datastore</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for datastore in datastores %}
-                <tr>
-                    <td>{{ datastore.UUID }}</td>
-                    <td>{{ datastore.Name }}</td>
-                    <td>{{ datastore.Type }}</td>
-                    <td>{{ datastore.Created }}</td>
-                    <td>
-                        {% if datastore.Connected %}
-                            <form action="{% url 'datastore' %}" method="post" id="toggle-form-{{ datastore.UUID }}">
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>Datastore ID</th>
+                        <th>Datastore Name</th>
+                        <th>Datastore Type</th>
+                        <th>Date Created</th>
+                        <th>Connected</th>
+                        <th>Remove Datastore</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for datastore in datastores %}
+                    <tr>
+                        <td>{{ datastore.UUID }}</td>
+                        <td>{{ datastore.Name }}</td>
+                        <td>{{ datastore.Type }}</td>
+                        <td>{{ datastore.Created }}</td>
+                        <td>
+                            {% if datastore.Connected %}
+                                <form action="{% url 'datastore' %}" method="post" id="toggle-form-{{ datastore.UUID }}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="disconnect_datastore" value="{{ datastore.UUID }}">
+                                    <span class="text-success cursor-pointer" onclick="submitToggleForm('{{ datastore.UUID }}')" title="Click to disconnect">
+                                        <i class="fas fa-check-circle"></i> Connected
+                                    </span>
+                                </form>
+                            {% else %}
+                                <form action="{% url 'datastore' %}" method="post" id="toggle-form-{{ datastore.UUID }}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="connect_datastore" value="{{ datastore.UUID }}">
+                                    <span class="text-danger cursor-pointer" onclick="submitToggleForm('{{ datastore.UUID }}')" title="Click to connect">
+                                        <i class="fas fa-times-circle"></i> Disconnected
+                                    </span>
+                                </form>
+                            {% endif %}
+                        </td>                 
+                        <td>
+                            <!-- Add a form for removing a DataStore -->
+                            <form method="post" action="" style="display: inline;">
                                 {% csrf_token %}
-                                <input type="hidden" name="disconnect_datastore" value="{{ datastore.UUID }}">
-                                <span class="text-success cursor-pointer" onclick="submitToggleForm('{{ datastore.UUID }}')" title="Click to disconnect">
-                                    <i class="fas fa-check-circle"></i> Connected
-                                </span>
+                                <input type="hidden" name="datastore_id" value="{{ datastore.UUID }}">
+                                <button type="submit" class="btn btn-danger" id="remove_datastore" name="remove_datastore">Remove</button>
                             </form>
-                        {% else %}
-                            <form action="{% url 'datastore' %}" method="post" id="toggle-form-{{ datastore.UUID }}">
-                                {% csrf_token %}
-                                <input type="hidden" name="connect_datastore" value="{{ datastore.UUID }}">
-                                <span class="text-danger cursor-pointer" onclick="submitToggleForm('{{ datastore.UUID }}')" title="Click to connect">
-                                    <i class="fas fa-times-circle"></i> Disconnected
-                                </span>
-                            </form>
-                        {% endif %}
-                    </td>                 
-                    <td>
-                        <!-- Add a form for removing a DataStore -->
-                        <form method="post" action="" style="display: inline;">
-                            {% csrf_token %}
-                            <input type="hidden" name="datastore_id" value="{{ datastore.UUID }}">
-                            <button type="submit" class="btn btn-danger" id="remove_datastore" name="remove_datastore">Remove</button>
-                        </form>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 </section>
 
@@ -196,6 +198,8 @@
         top: 50%;
         left: 50%;
         transform: translate(-50%, -50%);
+        width: max-content; /* left: 50% would otherwise cap it at half the screen */
+        max-width: 100%;
         background-color: white;
         padding: 20px;
         box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
