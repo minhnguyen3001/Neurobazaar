@@ -62,7 +62,7 @@ flowchart LR
 | Install | `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.lock` |
 | Run it locally | `export DJANGO_DEBUG=1 && python manage.py migrate && python manage.py runserver` → http://127.0.0.1:8000 |
 | Build the example files | `python examples/make_real_examples.py` → `examples/data/` |
-| Front end (Workspaces page only) | `npm ci && npm run dev` |
+| Workspaces page only | `npm ci && npm run dev`, and in a second terminal `python trame/server.py` |
 | Tests | `DJANGO_DEBUG=1 python manage.py test` |
 | Production build | `npm run build && python manage.py collectstatic` |
 
@@ -108,8 +108,8 @@ Minh/, djangotesting/   experiments
 - **Large files are slow to open the first time.** A file with 5 million values takes about 5 seconds and up to 750 MB of memory. Each server process then keeps the parsed contents of up to 50 MB of recently viewed files (`NEUROBAZAAR_CACHE_MB`), which can take about 9 times that in memory. A file larger than this limit is read again on every request.
 - Only comma-separated CSV is read, not semicolon-separated files. ID-like numbers are treated as numbers.
 - A file may have up to 1,000,000 rows by default. Larger files are refused, not cut off.
-- The Workspaces page does not talk to the trame server yet.
-- Not tested yet: clicking through the pages in a live browser, screen readers, browsers other than Chrome, the trame apps in a browser and MongoDB against a real server.
+- On the Workspaces page, choosing a stored dataset in **Add Workspace** does not load it into the histogram. Upload the file in the histogram itself.
+- Not tested yet: the charts and sliders of the analysis pages in a live browser, screen readers, browsers other than Chrome and MongoDB against a real server.
 
 ## Contributing
 
