@@ -8,7 +8,7 @@ export default defineConfig({
     vue(),
     vuetify({ autoImport: true }),
   ],
-  root: resolve(__dirname, './static/src'),
+  root: resolve(import.meta.dirname, './static/src'),
   base: '/static/',
   server: {
     host: 'localhost',
@@ -26,14 +26,16 @@ export default defineConfig({
     extensions: ['.js', '.json'],
   },
   build: {
-    outDir: resolve(__dirname, './static/dist'),
+    outDir: resolve(import.meta.dirname, './static/dist'),
     assetsDir: '',
     manifest: true,
     emptyOutDir: true,
     target: 'es2015',
-    rollupOptions: {
+    // Without this the CSS is rewritten for ES2015-era browsers and grows from 0.6 MB to 2.2 MB
+    cssTarget: 'esnext',
+    rolldownOptions: {
       input: {
-        main: resolve(__dirname, './static/src/js/main.js'),
+        main: resolve(import.meta.dirname, './static/src/js/main.js'),
       },
       output: {
         chunkFileNames: undefined,

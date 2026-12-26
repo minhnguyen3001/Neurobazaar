@@ -68,7 +68,7 @@ flowchart LR
 
 Then register on the site, upload `examples/data/digits_results.csv` on the Datasets page and click **Analyze**.
 
-You need [Python 3.12 or newer](https://www.python.org/) and [Git](https://git-scm.com/). [Node.js](https://nodejs.org/) is only for the front end, and [MongoDB](https://www.mongodb.com/try/download/community) only for MongoDB datastores (a superuser adds them; create one with `python manage.py createsuperuser`).
+You need [Python 3.12 or newer](https://www.python.org/) and [Git](https://git-scm.com/). [Node.js](https://nodejs.org/) 26.15.0 (pinned in `.nvmrc`; `nvm install` picks it up) is only for the front end, and [MongoDB](https://www.mongodb.com/try/download/community) only for MongoDB datastores (a superuser adds them; create one with `python manage.py createsuperuser`).
 
 Without `DJANGO_DEBUG=1`, `DJANGO_SECRET_KEY` and `DJANGO_ALLOWED_HOSTS` are required. All settings are listed in [`.env.example`](.env.example).
 
