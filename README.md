@@ -82,7 +82,6 @@ Neurobazaar/
 ├── templates/          # Django HTML templates
 ├── examples/           # Synthetic example files and the results file format
 ├── Minh/               # Author's working directory
-├── .mn/                # Project configuration
 ├── manage.py           # Django management entry point
 ├── requirements.txt    # Python dependencies
 ├── package.json        # Frontend (Vue/Vite) dependencies & scripts
@@ -92,7 +91,7 @@ Neurobazaar/
 └── LICENSE             # BSD 3-Clause license
 ```
 
-> A few directories (`Minh/`, `.mn/`) are working/config folders that aren't fully documented yet — flesh this section out as the project settles.
+> `Minh/` is a working folder that isn't fully documented yet — flesh this section out as the project settles.
 
 ## Prerequisites
 
