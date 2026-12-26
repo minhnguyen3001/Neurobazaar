@@ -1,0 +1,40 @@
+# How to use Neurobazaar
+
+Every page works on a CSV file you upload on the Datasets page. To get files to try, see the [example files](../examples/README.md).
+
+## Exploring a Dataset
+
+Upload any comma-separated CSV file with a header row on the Datasets page and click **Explore** in its row. The page describes every column and lets you pick a column to chart and two numeric columns to plot against each other.
+
+- Empty cells and `NA`, `N/A`, `#N/A`, `<NA>`, `NaN`, `null` and `None` (in any case) count as missing.
+- A column is numeric when at least 80% of its values are numbers. The other values are reported, and left out of the statistics.
+- Outlier candidates lie more than 1.5 × IQR outside the quartiles. They are values to check, not errors.
+- By default a file may have up to 1,000,000 rows (`NEUROBAZAAR_ANALYSIS_MAX_ROWS`), 100 columns and 5,000,000 values. Larger files are refused, not cut off.
+
+To try it, upload `examples/data/wine.csv` (see [example files](../examples/README.md)).
+
+## Exploring an Embedding
+
+Click **Embedding** in the row of a CSV file to see its samples in two dimensions. Click a point, or use the list, to see its row, its nearest neighbors in the original feature space and, for square `pixel_0` ... `pixel_N` columns, its image.
+
+- **Features:** the columns named `emb_*`, or without them every numeric column that is not an id, a label or a model output. Rows without a finite number in every feature are left out and counted.
+- **Methods:** PCA (up to 2,000 points) and t-SNE (up to 1,500), with fixed seeds. Larger files are sampled, and the page says so. A file may have up to 2,100 columns and 5,000,000 values.
+- **Feature scale:** features are standardized by default, except `emb_*` and `pixel_*` columns, which already share one scale.
+- **Color:** any column, or correct vs wrong for each `y_pred` column.
+
+A 2D projection distorts high-dimensional distances. In t-SNE, cluster sizes and the distances between clusters have no meaning.
+
+To try it, upload `examples/data/digits_results.csv`.
+
+## Analyzing OOD Detection Results
+
+1. Save your detector outputs as a CSV file with an `is_ood` column and one `ood_score_<method>` column per detection method. The full format is in [`examples/README.md`](../examples/README.md).
+2. Upload the file on the Datasets page and click **Analyze** in its row.
+3. Compare the methods by AUROC, AUPR and FPR at 95% TPR. Tick **Higher = ID** for scores such as maximum softmax probability, where a higher value means in-distribution.
+4. Move the threshold slider to see the confusion matrix and the position on the ROC and precision-recall curves.
+
+## Analyzing Classification Results
+
+Upload a CSV file with a `y_true` column and one `y_pred_<model>` column per model, then click **Analyze**. The page compares the models and shows per-class metrics and a confusion matrix for the selected one. A file can hold both OOD and classification columns; classification then uses only the in-distribution rows.
+
+Add a `confidence_<model>` column with the model's probability for its predicted class to also see how well its confidence matches its accuracy. High confidence does not prove that a prediction is correct.

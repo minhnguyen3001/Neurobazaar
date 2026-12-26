@@ -1,259 +1,120 @@
-# Neurobazaar (Under development)
+<h1 align="center">Neurobazaar</h1>
 
-**Machine learning analysis, evaluation and visualization platform**
+<p align="center">
+  <b>Look inside your datasets and your models</b><br>
+  <br>
+  Upload a CSV file and explore the data, score out-of-distribution detectors,<br>
+  compare classifiers, check their confidence and see the samples in two dimensions.
+</p>
 
-![Status](https://img.shields.io/badge/status-under%20development-yellow)
-[![License: BSD 3-Clause](https://img.shields.io/badge/License-BSD%203--Clause-blue.svg)](LICENSE)
-![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
-![Django](https://img.shields.io/badge/Django-backend-092E20?logo=django&logoColor=white)
-![Vue.js](https://img.shields.io/badge/Vue.js-3-4FC08D?logo=vuedotjs&logoColor=white)
-![MongoDB](https://img.shields.io/badge/MongoDB-database-47A248?logo=mongodb&logoColor=white)
+<p align="center">
+  <img src="https://img.shields.io/badge/status-under%20development-DFB317" alt="status: under development">
+  <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white" alt="Python 3.12 or newer">
+  <img src="https://img.shields.io/badge/Django-5.2-092E20?logo=django&logoColor=white" alt="Django 5.2">
+  <img src="https://img.shields.io/badge/NumPy-SciPy-013243?logo=numpy&logoColor=white" alt="NumPy and SciPy">
+  <img src="https://img.shields.io/badge/scikit--learn-PCA%20%2B%20t--SNE-F7931E?logo=scikitlearn&logoColor=white" alt="scikit-learn: PCA and t-SNE">
+  <img src="https://img.shields.io/badge/trame-VTK-2B6CB0" alt="trame and VTK">
+  <img src="https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white" alt="Vue 3">
+  <img src="https://img.shields.io/badge/MongoDB-GridFS%20(optional)-47A248?logo=mongodb&logoColor=white" alt="MongoDB GridFS, optional">
+  <img src="https://img.shields.io/badge/license-BSD--3--Clause-0A7BBB" alt="license: BSD-3-Clause">
+</p>
 
-> ⚠️ **Under active development.** Structure, features, and APIs are still evolving and may change without notice.
+<p align="center">
+  <a href="docs/guide.md"><b>How to use</b></a> &nbsp;|&nbsp;
+  <a href="examples/README.md">File format and example data</a>
+</p>
 
----
+Runs on your own machine. No API keys, no paid services. It is under active development, so pages and file formats may change.
 
-## Table of Contents
+## What you can do
 
-- [About](#about)
-- [Key Capabilities](#key-capabilities)
-- [Tech Stack](#tech-stack)
-- [Project Structure](#project-structure)
-- [Prerequisites](#prerequisites)
-- [Getting Started](#getting-started)
-- [Running the App](#running-the-app)
-- [Exploring a Dataset](#exploring-a-dataset)
-- [Exploring an Embedding](#exploring-an-embedding)
-- [Analyzing OOD Detection Results](#analyzing-ood-detection-results)
-- [Analyzing Classification Results](#analyzing-classification-results)
-- [Building for Production](#building-for-production)
-- [Testing](#testing)
-- [Roadmap](#roadmap)
-- [Contributing](#contributing)
-- [License](#license)
-- [Acknowledgments](#acknowledgments)
+| | |
+|---|---|
+| 🔎 **Explore a dataset** | Column types, missing values, duplicates, statistics, outlier candidates, distributions, correlations and scatter plots of any CSV file. |
+| 🚨 **Score OOD detectors** | AUROC, AUPR and FPR at 95% TPR, score histograms, ROC and precision-recall curves, an adjustable threshold, methods side by side. |
+| 🎯 **Compare classifiers** | Accuracy, balanced accuracy, precision, recall and F1 overall and per class, with confusion matrices. |
+| 🌡️ **Check confidence** | Reliability diagrams, calibration errors, Brier score and accuracy at confidence thresholds. |
+| 🗺️ **See the embedding** | PCA or t-SNE, colored by any column, with each sample's values, image and nearest neighbors. |
+| 🗄️ **Keep datasets** | On the local filesystem or in MongoDB GridFS, as public, private and favorite lists. |
 
-## About
+New to it? The [guide](docs/guide.md) says which columns each page needs and how to read the results.
 
-Neurobazaar started as a tool for visualizing Out-of-Distribution (OOD) detection scores and is growing into a place to explore datasets, evaluate models and understand their behaviour. It is a Django app with [trame](https://kitware.github.io/trame/)/[VTK](https://vtk.org/) visualizations and a Vue 3 client.
+## How it works
 
-## Key Capabilities
-
-Works today:
-
-- **Dataset overview** of any CSV file: column types, missing values, duplicates, statistics, outlier candidates, distributions, correlations, scatter plots and a preview
-- **OOD results analysis** of a CSV of detector scores: AUROC, AUPR, FPR at 95% TPR, score histograms, ROC and precision-recall curves, an adjustable threshold and side-by-side method comparison
-- **Classification metrics** of a CSV of true and predicted classes: accuracy, balanced accuracy, macro and weighted precision, recall and F1, per-class metrics, confusion matrices and side-by-side model comparison
-- **Confidence and calibration** of the same models: reliability diagrams, calibration errors, top-label Brier score, confidence of correct and incorrect predictions, and accuracy at confidence thresholds
-- **Embedding explorer** of any CSV file with numeric features: PCA and t-SNE, colored by any column, with the values, image and nearest neighbors of each sample
-- **Dataset storage** on the local filesystem or MongoDB GridFS, with public, private and favorite lists
-- **Experimental trame/VTK histogram apps**, run separately from the web app
-
-## Tech Stack
-
-### Backend
-- Python, Django
-- MongoDB via `pymongo`
-- NumPy, Pandas, Matplotlib, scikit-learn
-
-### Visualization
-- [trame](https://kitware.github.io/trame/) — `trame-server`, `trame-client`, `trame-components`, `trame-vuetify`, `trame-vtk`, `trame-matplotlib`
-- [VTK](https://vtk.org/) (Python) and [`@kitware/vtk.js`](https://kitware.github.io/vtk-js/) (browser)
-
-### Data Processing
-- [Dask](https://www.dask.org/) — `dask[complete]`, `dask-histogram`
-- `boost-histogram`
-
-### Frontend
-- Vue 3 + Vuetify 3
-- Vite, with `vue-vtk-js` and `wslink`
-- `django-vite` to wire the Vite build into Django templates
-
-## Project Structure
-
-```
-Neurobazaar/
-├── neurobazaar/        # Django project (settings, URLs, WSGI/ASGI config)
-├── home/               # Django app
-├── djangotesting/      # Django app / experiments
-├── trame/              # trame-based visualization application(s)
-├── vtk/                # Committed copy of the VTK source
-├── static/src/         # Vue front-end source (bundled by Vite)
-├── templates/          # Django HTML templates
-├── examples/           # Synthetic example files and the results file format
-├── Minh/               # Author's working directory
-├── manage.py           # Django management entry point
-├── requirements.txt    # Python dependencies
-├── package.json        # Frontend (Vue/Vite) dependencies & scripts
-├── vite.config.js      # Vite build configuration
-├── test_app.py         # Experimental trame histogram app
-├── .gitmodules         # Git submodule definitions
-└── LICENSE             # BSD 3-Clause license
+```mermaid
+flowchart LR
+    U(["📄 Your CSV file"]) -->|upload| S[("🗄️ Datastore: local disk or MongoDB")]
+    S --> A["🧮 Analysis services (NumPy, scikit-learn)"]
+    A --> P["📊 Django pages with SVG charts"]
 ```
 
-> `Minh/` is a working folder that isn't fully documented yet — flesh this section out as the project settles.
+- **The analysis code takes files and arrays, not requests**, so it is tested on its own.
+- **Bad input is rejected with a message that names the column.** Values are never silently dropped or converted.
+- **Private datasets are visible only to their owner**, on every page that reads them.
+- **The trame/VTK histogram apps are experimental** and run separately from the web pages.
 
-## Prerequisites
+## Quick start
 
-- Python 3.12 or newer (required by the pinned dependencies)
-- [Node.js and npm](https://nodejs.org/)
-- Optional: [MongoDB](https://www.mongodb.com/try/download/community), only for MongoDB datastores
-- [Git](https://git-scm.com/)
+| Goal | Command |
+|---|---|
+| Get the code | `git clone https://github.com/minhnguyen3001/Neurobazaar.git && cd Neurobazaar` |
+| Install | `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.lock` |
+| Run it locally | `export DJANGO_DEBUG=1 && python manage.py migrate && python manage.py runserver` → http://127.0.0.1:8000 |
+| Build the example files | `python examples/make_real_examples.py` → `examples/data/` |
+| Front end (Workspaces page only) | `npm ci && npm run dev` |
+| Tests | `DJANGO_DEBUG=1 python manage.py test` |
+| Production build | `npm run build && python manage.py collectstatic` |
 
-## Getting Started
+Then register on the site, upload `examples/data/digits_results.csv` on the Datasets page and click **Analyze**.
 
-### 1. Clone the repository
+You need [Python 3.12 or newer](https://www.python.org/) and [Git](https://git-scm.com/). [Node.js](https://nodejs.org/) is only for the front end, and [MongoDB](https://www.mongodb.com/try/download/community) only for MongoDB datastores (a superuser adds them; create one with `python manage.py createsuperuser`).
 
-```bash
-git clone https://github.com/minhnguyen3001/Neurobazaar.git
-cd Neurobazaar
+Without `DJANGO_DEBUG=1`, `DJANGO_SECRET_KEY` and `DJANGO_ALLOWED_HOSTS` are required. All settings are listed in [`.env.example`](.env.example).
+
+## Results so far
+
+Measured on the example file built from real handwritten digits ([method](examples/README.md#digits_resultscsv)): two small models trained on digits 0 to 6, tested on 506 unseen images of those digits and 533 images of 7, 8 and 9.
+
+| OOD score | AUROC | FPR at 95% TPR |
+|---|---|---|
+| Maximum softmax probability (logistic regression) | 0.965 | 13.6% |
+| Energy (logistic regression) | 0.967 | 13.0% |
+| 10th nearest training image | 0.956 | 14.8% |
+
+| Model, on the 506 images of digits 0 to 6 | Accuracy | Expected calibration error |
+|---|---|---|
+| Logistic regression | 98.0% | 0.054 |
+| Random forest | 98.6% | 0.160 |
+
+The random forest is slightly more accurate here, and its confidence matches its accuracy much worse. These numbers describe these small models on this dataset only. They are not a benchmark of the methods.
+
+## Repository
+
+```
+neurobazaar/        Django settings and services: analysis and datastores
+home/               Django app: views, models and tests
+templates/          HTML pages
+static/src/         chart scripts and the Vue client
+trame/              experimental trame/VTK apps
+examples/           builds the example files from real data
+docs/               how to use each page
+vtk/                committed copy of the VTK source
+Minh/, djangotesting/   experiments
 ```
 
-### 2. Set up the Python backend
+## Limitations
 
-```bash
-python -m venv venv
-source venv/bin/activate      # On Windows: venv\Scripts\activate
-pip install -r requirements.lock
-```
-
-`requirements.lock` pins every package, including indirect dependencies. `requirements.txt` lists only the direct ones.
-
-### 3. Set up the frontend
-
-```bash
-npm ci
-```
-
-### 4. Configure the environment
-
-Settings come from environment variables, listed in `.env.example`. For local development, debug mode is enough:
-
-```bash
-export DJANGO_DEBUG=1
-```
-
-Without `DJANGO_DEBUG=1`, `DJANGO_SECRET_KEY` and `DJANGO_ALLOWED_HOSTS` are required.
-
-MongoDB is optional. A superuser adds MongoDB datastores on the Datastore page.
-
-### 5. Apply Django migrations
-
-```bash
-python manage.py migrate
-```
-
-Optionally, create an admin user:
-
-```bash
-python manage.py createsuperuser
-```
-
-## Running the App
-
-During development, run the Django backend and the Vite dev server side by side:
-
-```bash
-# Terminal 1 — Django backend
-python manage.py runserver
-
-# Terminal 2 — Vite dev server (hot-reloading frontend)
-npm run dev
-```
-
-Then open `http://127.0.0.1:8000/` in your browser.
-
-## Exploring a Dataset
-
-Upload any comma-separated CSV file with a header row on the Datasets page and click **Explore** in its row. The page describes every column and lets you pick a column to chart and two numeric columns to plot against each other.
-
-- Empty cells and `NA`, `N/A`, `#N/A`, `<NA>`, `NaN`, `null` and `None` (in any case) count as missing.
-- A column is numeric when at least 80% of its values are numbers. The other values are reported, and left out of the statistics.
-- Outlier candidates lie more than 1.5 × IQR outside the quartiles. They are values to check, not errors.
-- By default a file may have up to 1,000,000 rows (`NEUROBAZAAR_ANALYSIS_MAX_ROWS`), 100 columns and 5,000,000 values. Larger files are refused, not cut off.
-
-To try it, upload `examples/data/wine.csv` (see [Example data](#example-data)).
-
-## Exploring an Embedding
-
-Click **Embedding** in the row of a CSV file to see its samples in two dimensions. Click a point, or use the list, to see its row, its nearest neighbors in the original feature space and, for square `pixel_0` ... `pixel_N` columns, its image.
-
-- **Features:** the columns named `emb_*`, or without them every numeric column that is not an id, a label or a model output. Rows without a finite number in every feature are left out and counted.
-- **Methods:** PCA (up to 2,000 points) and t-SNE (up to 1,500), with fixed seeds. Larger files are sampled, and the page says so. A file may have up to 2,100 columns and 5,000,000 values.
-- **Feature scale:** features are standardized by default, except `emb_*` and `pixel_*` columns, which already share one scale.
-- **Color:** any column, or correct vs wrong for each `y_pred` column.
-
-A 2D projection distorts high-dimensional distances. In t-SNE, cluster sizes and the distances between clusters have no meaning.
-
-To try it, upload `examples/data/digits_results.csv`.
-
-## Analyzing OOD Detection Results
-
-1. Save your detector outputs as a CSV file with an `is_ood` column and one `ood_score_<method>` column per detection method. The full format is in [`examples/README.md`](examples/README.md).
-2. Upload the file on the Datasets page and click **Analyze** in its row.
-3. Compare the methods by AUROC, AUPR and FPR at 95% TPR. Tick **Higher = ID** for scores such as maximum softmax probability, where a higher value means in-distribution.
-4. Move the threshold slider to see the confusion matrix and the position on the ROC and precision-recall curves.
-
-## Analyzing Classification Results
-
-Upload a CSV file with a `y_true` column and one `y_pred_<model>` column per model, then click **Analyze**. The page compares the models and shows per-class metrics and a confusion matrix for the selected one. A file can hold both OOD and classification columns; classification then uses only the in-distribution rows.
-
-Add a `confidence_<model>` column with the model's probability for its predicted class to also see how well its confidence matches its accuracy. High confidence does not prove that a prediction is correct.
-
-## Example data
-
-The examples are built on your machine from real datasets that ship with scikit-learn:
-
-```bash
-python examples/make_real_examples.py
-```
-
-This writes `examples/data/digits_results.csv` (outputs of two models on handwritten digits, for every analysis) and `examples/data/wine.csv` (wine measurements, for **Explore**). Sources and method are in [`examples/README.md`](examples/README.md).
-
-## Building for Production
-
-```bash
-npm run build
-python manage.py collectstatic
-```
-
-## Testing
-
-```bash
-DJANGO_DEBUG=1 python manage.py test
-```
-
-## Roadmap
-
-- [x] Pinned dependencies and lockfile
-- [x] OOD results analysis
-- [x] Classification metrics and confusion matrices
-- [x] Confidence and calibration analysis
-- [ ] Model and experiment comparison
-- [x] Dataset overview
-- [x] Embedding views
-- [x] CI
+- **Not ready for public deployment.** MongoDB datastore passwords are stored unencrypted, and `npm audit` reports findings that need major upgrades.
+- **Files are read again on every request.** A file with 5 million values takes about 5 seconds and up to 750 MB of memory.
+- Only comma-separated CSV is read, not semicolon-separated files. ID-like numbers are treated as numbers.
+- A file may have up to 1,000,000 rows by default. Larger files are refused, not cut off.
+- The Workspaces page does not talk to the trame server yet.
+- Not tested yet: clicking through the pages in a live browser, screen readers, browsers other than Chrome, the trame apps in a browser and MongoDB against a real server.
 
 ## Contributing
 
-Contributions, issues, and feature requests are welcome.
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/your-feature`)
-3. Commit your changes (`git commit -m "Add your feature"`)
-4. Push to the branch (`git push origin feature/your-feature`)
-5. Open a pull request
+Run `DJANGO_DEBUG=1 python manage.py test` before committing. Every push to `main` is tested and the front end is built (`.github/workflows/tests.yml`).
 
 ## License
 
-This project is licensed under the **BSD 3-Clause License** — see [LICENSE](LICENSE) for details.
-
-## Acknowledgments
-
-- [Kitware](https://www.kitware.com/) for [trame](https://kitware.github.io/trame/) and [VTK](https://vtk.org/)
-- [Vue.js](https://vuejs.org/), [Vuetify](https://vuetifyjs.com/), and [Vite](https://vitejs.dev/)
-- [Dask](https://www.dask.org/) and the broader scientific Python ecosystem
-
----
-
-Maintained by [@minhnguyen3001](https://github.com/minhnguyen3001)
+[BSD 3-Clause](LICENSE). The datasets behind the examples keep their own licenses (CC BY 4.0, see [`examples/README.md`](examples/README.md)).
