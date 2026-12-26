@@ -23,6 +23,7 @@
 - [Getting Started](#getting-started)
 - [Running the App](#running-the-app)
 - [Analyzing OOD Detection Results](#analyzing-ood-detection-results)
+- [Analyzing Classification Results](#analyzing-classification-results)
 - [Building for Production](#building-for-production)
 - [Testing](#testing)
 - [Roadmap](#roadmap)
@@ -39,10 +40,11 @@ Neurobazaar started as a tool for visualizing Out-of-Distribution (OOD) detectio
 Works today:
 
 - **OOD results analysis** of a CSV of detector scores: AUROC, AUPR, FPR at 95% TPR, score histograms, ROC and precision-recall curves, an adjustable threshold and side-by-side method comparison
+- **Classification metrics** of a CSV of true and predicted classes: accuracy, balanced accuracy, macro and weighted precision, recall and F1, per-class metrics, confusion matrices and side-by-side model comparison
 - **Dataset storage** on the local filesystem or MongoDB GridFS, with public, private and favorite lists
 - **Experimental trame/VTK histogram apps**, run separately from the web app
 
-Planned: classification metrics, confidence and calibration analysis, dataset exploration, embedding views.
+Planned: confidence and calibration analysis, dataset exploration, embedding views.
 
 ## Tech Stack
 
@@ -75,7 +77,7 @@ Neurobazaar/
 ├── vtk/                # Committed copy of the VTK source
 ├── static/src/         # Vue front-end source (bundled by Vite)
 ├── templates/          # Django HTML templates
-├── examples/           # Synthetic example file and the results file format
+├── examples/           # Synthetic example files and the results file format
 ├── Minh/               # Author's working directory
 ├── .mn/                # Project configuration
 ├── manage.py           # Django management entry point
@@ -118,7 +120,7 @@ pip install -r requirements.lock
 ### 3. Set up the frontend
 
 ```bash
-npm install
+npm ci
 ```
 
 ### 4. Configure the environment
@@ -168,6 +170,12 @@ Then open `http://127.0.0.1:8000/` in your browser.
 
 To try it, upload `examples/ood_scores_synthetic.csv` (synthetic data).
 
+## Analyzing Classification Results
+
+Upload a CSV file with a `y_true` column and one `y_pred_<model>` column per model, then click **Analyze**. The page compares the models and shows per-class metrics and a confusion matrix for the selected one. A file can hold both OOD and classification columns; classification then uses only the in-distribution rows.
+
+To try it, upload `examples/classification_synthetic.csv` (synthetic data).
+
 ## Building for Production
 
 ```bash
@@ -185,7 +193,7 @@ DJANGO_DEBUG=1 python manage.py test
 
 - [x] Pinned dependencies and lockfile
 - [x] OOD results analysis
-- [ ] Classification metrics and confusion matrices
+- [x] Classification metrics and confusion matrices
 - [ ] Confidence and calibration analysis
 - [ ] Model and experiment comparison
 - [ ] Dataset exploration and embedding views

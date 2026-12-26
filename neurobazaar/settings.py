@@ -103,7 +103,8 @@ MAX_UPLOAD_BYTES = int(os.environ.get('NEUROBAZAAR_MAX_UPLOAD_MB') or 100) * 102
 
 # Largest results file the analysis page reads
 ANALYSIS_MAX_ROWS = int(os.environ.get('NEUROBAZAAR_ANALYSIS_MAX_ROWS') or 1_000_000)
-ANALYSIS_MAX_METHODS = 20
+ANALYSIS_MAX_METHODS = 20  # Score columns, and separately prediction columns
+ANALYSIS_MAX_CLASSES = 100
 
 # Password validation
 # https://docs.djangoproject.com/en/1.11/ref/settings/#auth-password-validators

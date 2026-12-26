@@ -7,7 +7,7 @@
 <!-- Masthead-->
 <header class="masthead analysis-masthead">
     <div class="container">
-        <h1 class="h2 mb-0">OOD Results Analysis</h1>
+        <h1 class="h2 mb-0">Results Analysis</h1>
         <div class="text-break">{{ dataset.Name }}</div>
     </div>
 </header>
@@ -15,58 +15,83 @@
 <main class="container py-4 analysis">
     <a class="link-dark" href="{% url 'datasets' %}">&larr; Back to datasets</a>
 
-    {% if problems %}
+    {% if not methods and not models %}
     <div class="alert alert-danger mt-3" role="alert">
         <strong>This file cannot be analyzed.</strong>
+        {% if problems %}
         <ul class="mb-0">
             {% for problem in problems %}<li class="text-break">{{ problem }}</li>{% endfor %}
         </ul>
+        {% else %}The reasons are listed below.{% endif %}
     </div>
-    <p>Expected: a CSV file with an <code>is_ood</code> column (0/1, true/false or id/ood) and one or more
-        numeric columns named <code>ood_score</code> or <code>ood_score_&lt;method&gt;</code>.</p>
-    {% else %}
+    <p>Expected: a CSV file with the columns of at least one analysis.</p>
+    <ul>
+        <li><strong>OOD detection:</strong> <code>is_ood</code> (0/1, true/false or id/ood) and one or more numeric
+            columns named <code>ood_score</code> or <code>ood_score_&lt;method&gt;</code>.</li>
+        <li><strong>Classification metrics:</strong> <code>y_true</code> and one or more columns of class labels named
+            <code>y_pred</code> or <code>y_pred_&lt;model&gt;</code>.</li>
+    </ul>
+    {% endif %}
 
-    <section class="mt-3" aria-labelledby="comparison-heading">
-        <h2 class="h4" id="comparison-heading">Method comparison</h2>
+    <section class="mt-3" aria-labelledby="available-heading">
+        <h2 class="h4" id="available-heading">Analyses for this file</h2>
+        <ul>
+            <li><strong>OOD detection:</strong>
+                {% if methods %}available, <a class="link-dark" href="#comparison-heading">shown below</a>.
+                {% elif problems %}unavailable, see the problems above.
+                {% else %}unavailable.
+                <ul>{% for problem in unavailable.ood %}<li class="text-break">{{ problem }}</li>{% endfor %}</ul>{% endif %}</li>
+            <li><strong>Classification metrics:</strong>
+                {% if models %}available, <a class="link-dark" href="#classification-heading">shown below</a>.
+                {% elif problems %}unavailable, see the problems above.
+                {% else %}unavailable.
+                <ul>{% for problem in unavailable.classification %}<li class="text-break">{{ problem }}</li>{% endfor %}</ul>{% endif %}</li>
+            <li><strong>Confidence and calibration, embeddings:</strong> not implemented yet.</li>
+        </ul>
+    </section>
+
+    {# One form for both analyses, so updating one keeps the selections of the other #}
+    <form method="get">
+    {% if methods %}
+    <section class="mt-5" aria-labelledby="comparison-heading">
+        <h2 class="h4" id="comparison-heading">OOD detection: method comparison</h2>
         {% with first=methods.0 %}
         <p>{{ first.n_id }} ID samples and {{ first.n_ood }} OOD samples. OOD prevalence: {{ first.prevalence|floatformat:4 }}
             (the AUPR-out of a random detector).</p>
         {% endwith %}
-        <form method="get">
-            <div class="table-responsive">
-                <table class="table table-striped align-middle">
-                    <thead>
-                        <tr>
-                            <th scope="col">Show charts</th>
-                            <th scope="col">Method</th>
-                            <th scope="col">Higher = ID</th>
-                            <th scope="col" class="text-end">AUROC &uarr;</th>
-                            <th scope="col" class="text-end">AUPR-out &uarr;</th>
-                            <th scope="col" class="text-end">AUPR-in &uarr;</th>
-                            <th scope="col" class="text-end">FPR at 95% TPR &darr;</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for method in methods %}
-                        <tr>
-                            <td><input type="radio" name="method" value="{{ method.name }}" autocomplete="off"
-                                       aria-label="Show charts for {{ method.name }}" {% if method.selected %}checked{% endif %}></td>
-                            <th scope="row" class="text-break">{{ method.name }}</th>
-                            <td><input type="checkbox" name="invert" value="{{ method.name }}" autocomplete="off"
-                                       aria-label="Higher {{ method.name }} means in-distribution" {% if method.inverted %}checked{% endif %}></td>
-                            <td class="text-end">{{ method.auroc|floatformat:4 }}
-                                {% if method.auroc < 0.5 %}<div class="small text-danger">Below 0.5: check the direction</div>{% endif %}</td>
-                            <td class="text-end">{{ method.aupr_out|floatformat:4 }}</td>
-                            <td class="text-end">{{ method.aupr_in|floatformat:4 }}</td>
-                            <td class="text-end">{{ method.fpr95|floatformat:4 }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            <button type="submit" class="btn btn-primary">Update</button>
-            <span class="text-muted ms-2">Tick &ldquo;Higher = ID&rdquo; for scores such as maximum softmax probability.</span>
-        </form>
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Show charts</th>
+                        <th scope="col">Method</th>
+                        <th scope="col">Higher = ID</th>
+                        <th scope="col" class="text-end">AUROC &uarr;</th>
+                        <th scope="col" class="text-end">AUPR-out &uarr;</th>
+                        <th scope="col" class="text-end">AUPR-in &uarr;</th>
+                        <th scope="col" class="text-end">FPR at 95% TPR &darr;</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for method in methods %}
+                    <tr>
+                        <td><input type="radio" name="method" value="{{ method.name }}" autocomplete="off"
+                                   aria-label="Show charts for {{ method.name }}" {% if method.selected %}checked{% endif %}></td>
+                        <th scope="row" class="text-break">{{ method.name }}</th>
+                        <td><input type="checkbox" name="invert" value="{{ method.name }}" autocomplete="off"
+                                   aria-label="Higher {{ method.name }} means in-distribution" {% if method.inverted %}checked{% endif %}></td>
+                        <td class="text-end">{{ method.auroc|floatformat:4 }}
+                            {% if method.auroc < 0.5 %}<div class="small text-danger">Below 0.5: check the direction</div>{% endif %}</td>
+                        <td class="text-end">{{ method.aupr_out|floatformat:4 }}</td>
+                        <td class="text-end">{{ method.aupr_in|floatformat:4 }}</td>
+                        <td class="text-end">{{ method.fpr95|floatformat:4 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <button type="submit" class="btn btn-primary">Update</button>
+        <span class="text-muted ms-2">Tick &ldquo;Higher = ID&rdquo; for scores such as maximum softmax probability.</span>
         <details class="mt-3">
             <summary>How the metrics are defined</summary>
             <ul class="mt-2">
@@ -129,24 +154,144 @@
     </section>
     {% endif %}
 
-    <section class="mt-5" aria-labelledby="available-heading">
-        <h2 class="h4" id="available-heading">Analyses for this file</h2>
-        <ul>
-            {% if problems %}
-            <li><strong>OOD detection:</strong> unavailable, see the problems above.</li>
-            {% else %}
-            <li><strong>OOD detection:</strong> available, shown above.</li>
-            {% endif %}
-            <li><strong>Classification metrics:</strong> not implemented yet.</li>
-            <li><strong>Confidence and calibration:</strong> not implemented yet.</li>
-            <li><strong>Embeddings:</strong> not implemented yet.</li>
-        </ul>
+    {% if models %}
+    <section class="mt-5" aria-labelledby="classification-heading">
+        <h2 class="h4" id="classification-heading">Classification: model comparison</h2>
+        {% with c=classification %}
+        <p>{% if c.excluded is None %}All {{ c.n_samples }} rows are used.
+            {% else %}{{ c.n_samples }} ID row{{ c.n_samples|pluralize:" is,s are" }} used.
+            {{ c.excluded }} OOD row{{ c.excluded|pluralize:" is,s are" }} excluded, because OOD samples have no valid class.{% endif %}
+            {{ c.n_actual }} class{{ c.n_actual|pluralize:"es" }} in <code>y_true</code>.</p>
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col" rowspan="2">Show details</th>
+                        <th scope="col" rowspan="2">Model</th>
+                        <th scope="col" rowspan="2" class="text-end">Accuracy</th>
+                        <th scope="col" rowspan="2" class="text-end">Balanced accuracy</th>
+                        <th scope="colgroup" colspan="3" class="text-center">Macro average</th>
+                        <th scope="colgroup" colspan="3" class="text-center">Weighted average</th>
+                    </tr>
+                    <tr>
+                        <th scope="col" class="text-end">Precision</th>
+                        <th scope="col" class="text-end">Recall</th>
+                        <th scope="col" class="text-end">F1</th>
+                        <th scope="col" class="text-end">Precision</th>
+                        <th scope="col" class="text-end">Recall</th>
+                        <th scope="col" class="text-end">F1</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for model in models %}
+                    <tr>
+                        <td><input type="radio" name="model" value="{{ model.name }}" autocomplete="off"
+                                   aria-label="Show details for {{ model.name }}" {% if model.selected %}checked{% endif %}></td>
+                        <th scope="row" class="text-break">{{ model.name }}</th>
+                        <td class="text-end">{{ model.accuracy|floatformat:4 }}</td>
+                        <td class="text-end">{{ model.balanced_accuracy|floatformat:4 }}</td>
+                        <td class="text-end">{{ model.macro_precision|floatformat:4 }}</td>
+                        <td class="text-end">{{ model.macro_recall|floatformat:4 }}</td>
+                        <td class="text-end">{{ model.macro_f1|floatformat:4 }}</td>
+                        <td class="text-end">{{ model.weighted_precision|floatformat:4 }}</td>
+                        <td class="text-end">{{ model.weighted_recall|floatformat:4 }}</td>
+                        <td class="text-end">{{ model.weighted_f1|floatformat:4 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <button type="submit" class="btn btn-primary" formaction="#classification-heading">Update</button>
+        <span class="text-muted ms-2">Higher is better for every metric.</span>
+        <details class="mt-3">
+            <summary>How the metrics are defined</summary>
+            <ul class="mt-2">
+                <li>Each class is scored one-vs-rest, also when there are only two classes.</li>
+                <li><strong>Accuracy</strong>: share of samples with the correct class.</li>
+                <li><strong>Precision</strong>: share of the samples predicted as a class that belong to it.
+                    <strong>Recall</strong>: share of the samples of a class that are predicted as it.
+                    <strong>F1</strong>: harmonic mean of the two.</li>
+                <li><strong>Macro average</strong>: plain mean over the classes in <code>y_true</code>, each counting the same.
+                    <strong>Balanced accuracy</strong> is the macro recall.</li>
+                <li><strong>Weighted average</strong>: mean over the classes weighted by support (number of actual samples).
+                    The weighted recall equals the accuracy.</li>
+                <li>A class that is predicted but absent from <code>y_true</code> has support 0 and is left out of both averages,
+                    so all models are averaged over the same classes. Those predictions still count as errors for the actual class.
+                    scikit-learn includes such classes as 0 by default, which gives lower macro values.</li>
+                <li>Divisions by zero show as n/a: precision of a class that is never predicted, and recall of a class with
+                    support 0. An n/a precision counts as 0 in the averages.</li>
+            </ul>
+        </details>
+
+        <h3 class="h5 mt-5 text-break">Classes: {{ c.model }}</h3>
+        <p class="text-break">Largest class: {{ c.largest.name }}, {{ c.largest.share|floatformat:1 }}% of the samples, which is also the accuracy
+            of always predicting it. Smallest class: {{ c.smallest.name }}, {{ c.smallest.share|floatformat:1 }}%.</p>
+        {% if c.never_actual %}<p class="text-break">Predicted but absent from <code>y_true</code>, so not in the averages:
+            {{ c.never_actual|join:", " }}.</p>{% endif %}
+        {% if c.never_predicted %}<p class="text-break">Never predicted, so precision is n/a and counts as 0 in the averages:
+            {{ c.never_predicted|join:", " }}.</p>{% endif %}
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th scope="col">Class</th>
+                        <th scope="col" class="text-end">Support</th>
+                        <th scope="col" class="text-end">Share of samples</th>
+                        <th scope="col" class="text-end">Precision</th>
+                        <th scope="col" class="text-end">Recall</th>
+                        <th scope="col" class="text-end">F1</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in c.classes %}
+                    <tr>
+                        <th scope="row" class="text-break">{{ row.name }}</th>
+                        <td class="text-end">{{ row.support }}</td>
+                        <td class="text-end">{{ row.share|floatformat:1 }}%</td>
+                        <td class="text-end">{% if row.precision is None %}n/a{% else %}{{ row.precision|floatformat:4 }}{% endif %}</td>
+                        <td class="text-end">{% if row.recall is None %}n/a{% else %}{{ row.recall|floatformat:4 }}{% endif %}</td>
+                        <td class="text-end">{{ row.f1|floatformat:4 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <h3 class="h5 mt-4 text-break" id="matrix-heading">Confusion matrix: {{ c.model }}</h3>
+        <p>Rows are the actual class, columns the predicted class. Each cell shows the number of samples and, below it, the share of
+            its row. Darker cells hold a larger share. Correct predictions are outlined.</p>
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="matrix-heading">
+            <table class="table table-bordered text-center align-middle w-auto matrix">
+                <thead>
+                    <tr>
+                        <th scope="col">Actual \ Predicted</th>
+                        {% for row in c.classes %}<th scope="col">{{ row.name }}</th>{% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in c.classes %}
+                    <tr>
+                        <th scope="row">{{ row.name }}</th>
+                        {% for cell in row.cells %}<td{% if cell.correct %} class="correct"{% endif %}{% if cell.count %} style="background: rgb(42 120 214 / {% widthratio cell.percent 100 50 %}%)"{% endif %}>{{ cell.count }}<div class="small">{% if cell.percent is None %}n/a{% else %}{{ cell.percent|floatformat:1 }}%{% endif %}</div></td>{% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endwith %}
     </section>
+    {% endif %}
+    </form>
 </main>
 
 <style>
     header.analysis-masthead { padding-top: 8rem; padding-bottom: 2rem; }
     .analysis section { padding: 0; }
+    .matrix tr { border-color: #dee2e6; }
+    .matrix th, .matrix td { vertical-align: middle; }
+    .matrix th { max-width: 12rem; overflow-wrap: break-word; }
+    .matrix th[scope=row] { position: sticky; left: 0; background: #fff; }
+    .matrix td.correct { outline: 2px solid #343a40; outline-offset: -2px; font-weight: bold; }
     .chart { display: block; width: 100%; height: auto; }
     #histogram { overflow-x: auto; }
     #histogram .chart { min-width: 700px; }

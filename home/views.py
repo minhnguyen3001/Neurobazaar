@@ -13,7 +13,8 @@ from django.db.models import F, Q
 from django.db.models.deletion import ProtectedError
 from pymongo.errors import PyMongoError
 from home.models import Datasets, Datastores, LocalFSDatastores, MongoDBDatastores
-from neurobazaar.services.analysis.loader import InvalidResults, load_ood_results
+from neurobazaar.services.analysis.classification import count_matrix, describe_classes, summarize_model
+from neurobazaar.services.analysis.loader import InvalidResults, load_results
 from neurobazaar.services.analysis.ood import analyze_method, summarize
 from neurobazaar.services.datastorage.datastore_manager import getDataStoreManager
 
@@ -273,21 +274,48 @@ def dataset_analysis(request, dataset_id):
         return render(request, 'analysis.html', {**context, 'problems': [error]})
     # shortcut: the file is parsed again on every request, cache the arrays when large files feel slow
     try:
-        is_ood, scores = load_ood_results(file_obj, settings.ANALYSIS_MAX_ROWS, settings.ANALYSIS_MAX_METHODS)
+        results = load_results(file_obj, settings.ANALYSIS_MAX_ROWS, settings.ANALYSIS_MAX_METHODS,
+                               settings.ANALYSIS_MAX_CLASSES)
     except InvalidResults as e:
         return render(request, 'analysis.html', {**context, 'problems': e.args})
     except (OSError, PyMongoError):
         logging.exception("Reading a dataset failed")
         return render(request, 'analysis.html', {**context, 'problems': [f"File {dataset.Name} could not be read."]})
 
-    inverted = request.GET.getlist('invert')
-    selected = request.GET.get('method')
-    if selected not in scores:
-        selected = next(iter(scores))
-    methods = [{'name': name, 'inverted': name in inverted, 'selected': name == selected,
-                **summarize(is_ood, values, name in inverted)} for name, values in scores.items()]
-    chart = {'method': selected, **analyze_method(is_ood, scores[selected], selected in inverted)}
-    return render(request, 'analysis.html', {**context, 'methods': methods, 'chart': chart})
+    context['unavailable'] = results['problems']
+    if results['ood']:
+        is_ood, scores = results['ood']
+        inverted = request.GET.getlist('invert')
+        selected = request.GET.get('method')
+        if selected not in scores:
+            selected = next(iter(scores))
+        context['methods'] = [{'name': name, 'inverted': name in inverted, 'selected': name == selected,
+                               **summarize(is_ood, values, name in inverted)} for name, values in scores.items()]
+        context['chart'] = {'method': selected, **analyze_method(is_ood, scores[selected], selected in inverted)}
+
+    if results['classification']:
+        data = results['classification']
+        matrices = {name: count_matrix(data['y_true'], predicted, len(data['classes']))
+                    for name, predicted in data['models'].items()}
+        selected = request.GET.get('model')
+        if selected not in matrices:
+            selected = next(iter(matrices))
+        context['models'] = [{'name': name, 'selected': name == selected, **summarize_model(matrix)}
+                             for name, matrix in matrices.items()]
+        classes = describe_classes(matrices[selected], data['classes'])
+        actual = [row for row in classes if row['support']]
+        context['classification'] = {
+            'model': selected,
+            'classes': classes,
+            'n_samples': len(data['y_true']),
+            'excluded': data['excluded'],
+            'n_actual': len(actual),
+            'largest': max(actual, key=lambda row: row['support']),
+            'smallest': min(actual, key=lambda row: row['support']),
+            'never_actual': [row['name'] for row in classes if not row['support']],
+            'never_predicted': [row['name'] for row in classes if row['precision'] is None],
+        }
+    return render(request, 'analysis.html', context)
 
 @login_required
 def workspaces(request):

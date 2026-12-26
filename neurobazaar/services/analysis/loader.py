@@ -1,4 +1,4 @@
-"""Reads detector outputs from a CSV file. The format is documented in examples/README.md."""
+"""Reads detector and classifier outputs from a CSV file. The format is documented in examples/README.md."""
 import csv
 import io
 import re
@@ -9,6 +9,7 @@ import numpy as np
 LABELS = {'0': 0, 'false': 0, 'id': 0, '1': 1, 'true': 1, 'ood': 1}
 BAD_LABEL = 2
 SCORE_COLUMN = re.compile(r'ood_score(_.+)?')
+PREDICTION_COLUMN = re.compile(r'y_pred(_.+)?')
 
 
 class InvalidResults(Exception):
@@ -31,38 +32,58 @@ def describe_rows(bad_rows, lines):
     return f"{count:,} row{'s' if count > 1 else ''} (first at line {lines[bad_rows[0]]})"
 
 
-def load_ood_results(file, max_rows, max_methods):
-    """Returns (is_ood, {score column: scores}) from a binary CSV file."""
+def load_results(file, max_rows, max_methods, max_classes):
+    """Reads the OOD and classification columns of a binary CSV file.
+
+    Returns a dict:
+    - ood: (is_ood, {score column: scores}), or None.
+    - classification: {classes, y_true, models: {prediction column: labels}, excluded}, or None. Labels are
+      indexes into classes, for the ID rows only. excluded is the number of OOD rows, None without is_ood.
+    - problems: {ood, classification}, why each is None. A problem with the whole file raises InvalidResults.
+    """
     try:
         # utf-8-sig: Excel starts its UTF-8 files with a byte order mark
         with io.TextIOWrapper(file, encoding='utf-8-sig', newline='') as text:
-            return _parse(csv.reader(text, strict=True), max_rows, max_methods)
+            return _parse(csv.reader(text, strict=True), max_rows, max_methods, max_classes)
     except UnicodeDecodeError:
         raise InvalidResults("The file is not a CSV text file in UTF-8 encoding.")
     except csv.Error as e:
         raise InvalidResults(f"The file is not a valid CSV file: {e}.")
 
 
-def _parse(reader, max_rows, max_methods):
+def check_columns(header, label, columns, kind, names, limit):
+    problems = [f"Column {name} appears more than once."
+                for name in dict.fromkeys([label, *columns]) if header.count(name) > 1]
+    if label not in header:
+        problems.append(f"Column {label} is missing.")
+    if not columns:
+        problems.append(f"There is no {kind} column. Name it {names}.")
+    if len(columns) > limit:
+        problems.append(f"The file has {len(columns)} {kind} columns. The limit is {limit}.")
+    return problems
+
+
+def _parse(reader, max_rows, max_methods, max_classes):
     header = next((row for row in reader if row), None)
     if header is None:
         raise InvalidResults("The file is empty.")
     header = [name.strip() for name in header]
     methods = [name for name in header if SCORE_COLUMN.fullmatch(name)]
-    problems = [f"Column {name} appears more than once."
-                for name in dict.fromkeys(['is_ood', *methods]) if header.count(name) > 1]
-    if 'is_ood' not in header:
-        problems.append("Required column is_ood is missing.")
-    if not methods:
-        problems.append("There is no score column. Name it ood_score or ood_score_<method>.")
-    if len(methods) > max_methods:
-        problems.append(f"The file has {len(methods)} score columns. The limit is {max_methods}.")
-    if problems:
-        raise InvalidResults(*problems)
+    models = [name for name in header if PREDICTION_COLUMN.fullmatch(name)]
+    ood_problems = check_columns(header, 'is_ood', methods, 'score', 'ood_score or ood_score_<method>', max_methods)
+    class_problems = check_columns(header, 'y_true', models, 'prediction', 'y_pred or y_pred_<model>', max_methods)
+    if header.count('is_ood') > 1:
+        class_problems.append("Column is_ood appears more than once, so the OOD rows to exclude are unknown.")
+    result = {'ood': None, 'classification': None,
+              'problems': {'ood': ood_problems, 'classification': class_problems}}
+    if ood_problems and class_problems:
+        return result
 
-    label_index = header.index('is_ood')
+    label_index = header.index('is_ood') if 'is_ood' in header else None
     labels = array('b')
-    columns = [(header.index(name), array('d')) for name in methods]
+    score_columns = [] if ood_problems else [(name, header.index(name), array('d')) for name in methods]
+    class_columns = [] if class_problems else [(name, header.index(name), array('i')) for name in ['y_true', *models]]
+    codes = {'': 0}  # Class names in order of appearance. 0 is a missing label, -1 a class past the limit.
     lines = array('q')
     uneven = array('q')
     for row in reader:
@@ -74,9 +95,14 @@ def _parse(reader, max_rows, max_methods):
         if len(row) != len(header):
             uneven.append(len(lines) - 1)
             continue
-        labels.append(parse_label(row[label_index]))
-        for index, values in columns:
+        labels.append(0 if label_index is None else parse_label(row[label_index]))
+        for _, index, values in score_columns:
             values.append(parse_score(row[index]))
+        for _, index, values in class_columns:
+            name = '' if labels[-1] else row[index].strip()  # OOD rows are excluded below
+            if len(codes) <= max_classes + 1:
+                codes.setdefault(name, len(codes))
+            values.append(codes.get(name, -1))
 
     if not lines:
         raise InvalidResults("The file has a header but no data rows.")
@@ -84,19 +110,48 @@ def _parse(reader, max_rows, max_methods):
         raise InvalidResults(f"{describe_rows(uneven, lines)} do not have the same number of values as the header.")
 
     labels = np.array(labels)
-    scores = {name: np.array(values) for name, (_, values) in zip(methods, columns)}
     bad = np.flatnonzero(labels == BAD_LABEL)
     if bad.size:
-        problems.append(f"Column is_ood: {describe_rows(bad, lines)} with a missing or unknown label. "
-                        "Use 0/1, true/false or id/ood.")
-    elif labels.min() == labels.max():
-        problems.append(f"Column is_ood contains only {'OOD' if labels[0] else 'ID'} rows. "
-                        "The analysis needs both ID and OOD samples.")
+        problem = (f"Column is_ood: {describe_rows(bad, lines)} with a missing or unknown label. "
+                   "Use 0/1, true/false or id/ood.")
+        for problems in (ood_problems, class_problems):
+            problems.append(problem)
+    elif labels.min() == labels.max() and label_index is not None:
+        problem = f"Column is_ood contains only {'OOD' if labels[0] else 'ID'} rows. "
+        ood_problems.append(problem + "The analysis needs both ID and OOD samples.")
+        if labels[0]:
+            class_problems.append(problem + "Classification metrics need ID samples.")
+
+    scores = {name: np.array(values) for name, _, values in score_columns}
     for name, values in scores.items():
         bad = np.flatnonzero(~np.isfinite(values))
         if bad.size:
-            problems.append(f"Column {name}: {describe_rows(bad, lines)} with a value that is missing "
-                            "or not a finite number.")
-    if problems:
-        raise InvalidResults(*problems)
-    return labels.astype(bool), scores
+            ood_problems.append(f"Column {name}: {describe_rows(bad, lines)} with a value that is missing "
+                                "or not a finite number.")
+    if not ood_problems:
+        result['ood'] = labels.astype(bool), scores
+
+    used = labels == 0
+    columns = {name: np.array(values) for name, _, values in class_columns}
+    for name, values in columns.items():
+        bad = np.flatnonzero(used & (values == 0))
+        if bad.size:
+            class_problems.append(f"Column {name}: {describe_rows(bad, lines)} with a missing class label.")
+    if len(codes) > max_classes + 1:
+        class_problems.append(f"y_true and the prediction columns have more than {max_classes} distinct classes, which "
+                              "is the limit. They must hold class labels, not scores or probabilities.")
+    if not class_problems:
+        del codes['']
+        # Whole numbers in numeric order, anything else in text order
+        numeric = all(name.isdecimal() for name in codes)
+        classes = sorted(codes, key=lambda name: (len(name) if numeric else 0, name))
+        index_of = np.zeros(len(codes) + 1, dtype=np.int64)
+        index_of[[codes[name] for name in classes]] = np.arange(len(classes))
+        models = {name: index_of[values[used]] for name, values in columns.items()}
+        result['classification'] = {
+            'classes': classes,
+            'y_true': models.pop('y_true'),
+            'models': models,
+            'excluded': None if label_index is None else int((~used).sum()),
+        }
+    return result

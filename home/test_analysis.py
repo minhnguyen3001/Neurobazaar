@@ -7,14 +7,17 @@ import numpy as np
 from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
-from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.metrics import (accuracy_score, average_precision_score, balanced_accuracy_score, confusion_matrix,
+                             precision_recall_fscore_support, roc_auc_score)
 
 from home import views
 from home.tests import AppTestCase
-from neurobazaar.services.analysis.loader import InvalidResults, load_ood_results
+from neurobazaar.services.analysis.classification import count_matrix, describe_classes, summarize_model
+from neurobazaar.services.analysis.loader import InvalidResults, load_results
 from neurobazaar.services.analysis.ood import analyze_method, count_curve, summarize, thin_curve
 
 EXAMPLE = settings.BASE_DIR / 'examples' / 'ood_scores_synthetic.csv'
+CLASSIFICATION_EXAMPLE = EXAMPLE.with_name('classification_synthetic.csv')
 
 
 def summary(labels, scores, inverted=False):
@@ -118,7 +121,10 @@ class MetricTests(SimpleTestCase):
 class LoaderTests(SimpleTestCase):
     def load(self, text, max_rows=100, max_methods=3):
         content = text if isinstance(text, bytes) else text.encode()
-        return load_ood_results(io.BytesIO(content), max_rows, max_methods)
+        results = load_results(io.BytesIO(content), max_rows, max_methods, 3)
+        if results['ood'] is None:
+            raise InvalidResults(*results['problems']['ood'])
+        return results['ood']
 
     def test_accepted_labels_and_columns(self):
         is_ood, scores = self.load(
@@ -156,6 +162,143 @@ class LoaderTests(SimpleTestCase):
 
     def test_row_limit_is_inclusive(self):
         self.assertEqual(len(self.load('is_ood,ood_score\n0,1\n1,2\n', max_rows=2)[0]), 2)
+
+
+class ClassificationMetricTests(SimpleTestCase):
+    def test_hand_computed_values(self):
+        # Classes a, b, c, d. d is predicted once and never actual; c is actual and never predicted.
+        actual = np.array([0, 0, 0, 0, 1, 1, 2])
+        predicted = np.array([0, 0, 0, 1, 1, 3, 0])
+        matrix = count_matrix(actual, predicted, 4)
+        self.assertEqual(matrix.tolist(), [[3, 1, 0, 0], [0, 1, 0, 1], [1, 0, 0, 0], [0, 0, 0, 0]])
+        result = summarize_model(matrix)
+        # Precision 3/4, 1/2, 0 (never predicted); recall 3/4, 1/2, 0; F1 the same. d is not averaged.
+        self.assertAlmostEqual(result['accuracy'], 4 / 7)
+        self.assertAlmostEqual(result['balanced_accuracy'], 1.25 / 3)
+        for name in ('precision', 'recall', 'f1'):
+            self.assertAlmostEqual(result[f'macro_{name}'], 1.25 / 3)
+            self.assertAlmostEqual(result[f'weighted_{name}'], (4 * 0.75 + 2 * 0.5) / 7)
+
+        a, b, c, d = describe_classes(matrix, ['a', 'b', 'c', 'd'])
+        self.assertEqual((a['name'], a['support'], a['precision'], a['recall'], a['f1']), ('a', 4, 0.75, 0.75, 0.75))
+        self.assertEqual([(cell['count'], cell['percent']) for cell in a['cells']], [(3, 75), (1, 25), (0, 0), (0, 0)])
+        self.assertEqual((c['precision'], c['recall'], c['f1']), (None, 0, 0))
+        self.assertEqual((d['support'], d['precision'], d['recall'], d['f1']), (0, 0, None, 0))
+        self.assertEqual([cell['percent'] for cell in d['cells']], [None] * 4)
+
+    def test_classes_only_other_models_use_are_left_out(self):
+        rows = describe_classes(count_matrix(np.array([0, 2]), np.array([0, 0]), 3), ['a', 'b', 'c'])
+        self.assertEqual([row['name'] for row in rows], ['a', 'c'])
+        self.assertEqual([len(row['cells']) for row in rows], [2, 2])
+
+    def test_agrees_with_scikit_learn(self):
+        rng = np.random.default_rng(3)
+        for n_actual in (2, 6):
+            with self.subTest(n_actual=n_actual):
+                actual = rng.integers(0, n_actual, 5000) * rng.integers(0, 2, 5000)  # Imbalanced
+                predicted = np.where(rng.random(5000) < 0.6, actual, rng.integers(0, 8, 5000))
+                predicted[predicted == 1] = 0  # Class 1 is never predicted
+                matrix = count_matrix(actual, predicted, 8)
+                np.testing.assert_array_equal(matrix, confusion_matrix(actual, predicted, labels=range(8)))
+                result = summarize_model(matrix)
+                self.assertAlmostEqual(result['accuracy'], accuracy_score(actual, predicted))
+                present = np.unique(actual)
+                for average in ('macro', 'weighted'):
+                    expected = precision_recall_fscore_support(
+                        actual, predicted, labels=present, average=average, zero_division=0)
+                    for name, value in zip(('precision', 'recall', 'f1'), expected):
+                        self.assertAlmostEqual(result[f'{average}_{name}'], value)
+                self.assertAlmostEqual(result['balanced_accuracy'],
+                                       precision_recall_fscore_support(actual, predicted, labels=present,
+                                                                       average='macro', zero_division=0)[1])
+                expected = precision_recall_fscore_support(
+                    actual, predicted, labels=range(8), average=None, zero_division=0)
+                rows = describe_classes(matrix, [str(i) for i in range(8)])
+                self.assertEqual(len(rows), 8)
+                for name, values in zip(('precision', 'recall', 'f1', 'support'), expected):
+                    np.testing.assert_allclose([row[name] or 0 for row in rows], values)
+
+    def test_balanced_accuracy_agrees_with_scikit_learn(self):
+        rng = np.random.default_rng(4)
+        actual, predicted = rng.integers(0, 4, (2, 1000))
+        self.assertAlmostEqual(summarize_model(count_matrix(actual, predicted, 4))['balanced_accuracy'],
+                               balanced_accuracy_score(actual, predicted))
+
+
+class ClassificationLoaderTests(SimpleTestCase):
+    def load(self, text, max_rows=100):
+        return load_results(io.BytesIO(text.encode()), max_rows, 3, 3)
+
+    def labels(self, text):
+        """The labels of each column, decoded."""
+        data = self.load(text)['classification']
+        return {name: [data['classes'][code] for code in codes]
+                for name, codes in {'y_true': data['y_true'], **data['models']}.items()}
+
+    def test_labels_are_stripped_and_case_sensitive(self):
+        self.assertEqual(self.labels('y_pred,y_true,y_pred_b\ncat, cat ,Cat\nx y,cat,cat\n'), {
+            'y_true': ['cat', 'cat'], 'y_pred': ['cat', 'x y'], 'y_pred_b': ['Cat', 'cat']})
+
+    def test_whole_numbers_are_in_numeric_order(self):
+        self.assertEqual(self.load('y_true,y_pred\n10,9\n2,2\n')['classification']['classes'], ['2', '9', '10'])
+
+    def test_mixed_file_uses_only_id_rows(self):
+        text = 'is_ood,ood_score,y_true,y_pred\n0,1,a,a\n1,5,,\nid,2,b,a\nood,6,junk,other\n'
+        results = self.load(text)
+        self.assertEqual(results['problems'], {'ood': [], 'classification': []})
+        self.assertEqual(results['ood'][0].tolist(), [False, True, False, True])
+        self.assertEqual(results['classification']['classes'], ['a', 'b'])
+        self.assertEqual(results['classification']['excluded'], 2)
+        self.assertEqual(self.labels(text), {'y_true': ['a', 'b'], 'y_pred': ['a', 'a']})
+
+    def test_a_problem_in_one_group_keeps_the_other(self):
+        cases = {
+            # name: (file, available group, words in the other group's problems)
+            'no y_pred': ('is_ood,ood_score,y_true\n0,1,a\n1,2,a\n', 'ood', ['no prediction column', 'y_pred_<model>']),
+            'no y_true': ('is_ood,ood_score,y_pred\n0,1,a\n1,2,a\n', 'ood', ['y_true is missing']),
+            'no classification': ('is_ood,ood_score\n0,1\n1,2\n', 'ood', ['y_true is missing', 'no prediction column']),
+            'empty labels': ('is_ood,ood_score,y_true,y_pred,y_pred_b\n0,1,,a,a\n1,2,,,\n0,1, ,a,\n', 'ood',
+                             ['y_true: 2 rows (first at line 2)', 'y_pred_b: 1 row (first at line 4)']),
+            'duplicate y_true': ('is_ood,ood_score,y_true,y_true,y_pred\n0,1,a,a,a\n1,2,a,a,a\n', 'ood',
+                                 ['y_true appears more than once']),
+            'too many models': ('is_ood,ood_score,y_true,y_pred_a,y_pred_b,y_pred_c,y_pred_d\n0,1,a,a,a,a,a\n1,2,a,a,a,a,a\n',
+                                'ood', ['4 prediction columns', 'limit is 3']),
+            'too many classes': ('is_ood,ood_score,y_true,y_pred\n0,1,a,b\n1,2,,\n0,1,c,d\n0,1,e,\n', 'ood',
+                                 ['more than 3 distinct classes', 'y_pred: 1 row (first at line 5)']),
+            'no score': ('is_ood,y_true,y_pred\n0,a,a\n1,,\n', 'classification', ['no score column']),
+            'only scores': ('ood_score,y_true,y_pred\n1,a,a\n', 'classification', ['is_ood is missing']),
+            'bad scores': ('is_ood,ood_score,y_true,y_pred\n0,x,a,a\n1,2,,\n', 'classification', ['ood_score: 1 row']),
+            'only id': ('is_ood,ood_score,y_true,y_pred\n0,1,a,a\n', 'classification', ['only ID rows']),
+        }
+        for name, (text, available, expected) in cases.items():
+            other = 'ood' if available == 'classification' else 'classification'
+            with self.subTest(name):
+                results = self.load(text)
+                self.assertIsNotNone(results[available])
+                self.assertEqual(results['problems'][available], [])
+                self.assertIsNone(results[other])
+                for part in expected:
+                    self.assertIn(part, ' '.join(results['problems'][other]))
+
+    def test_unknown_rows_to_exclude_block_classification(self):
+        cases = {
+            'bad is_ood': ('is_ood,y_true,y_pred\n0,a,a\nmaybe,a,a\n', 'is_ood: 1 row (first at line 3)'),
+            'duplicate is_ood': ('is_ood,is_ood,y_true,y_pred\n0,1,a,a\n', 'is_ood appears more than once'),
+            'only ood': ('is_ood,y_true,y_pred\n1,a,a\n', 'only OOD rows'),
+        }
+        for name, (text, expected) in cases.items():
+            with self.subTest(name):
+                results = self.load(text)
+                self.assertIsNone(results['classification'])
+                self.assertIn(expected, ' '.join(results['problems']['classification']))
+
+    def test_class_limit_is_inclusive(self):
+        self.assertEqual(len(self.load('y_true,y_pred\na,b\nc,c\n')['classification']['classes']), 3)
+
+    def test_file_level_problems(self):
+        for text, expected in (('y_true,y_pred\n', 'no data rows'), ('y_true,y_pred\na\n', 'number of values')):
+            with self.subTest(text), self.assertRaisesRegex(InvalidResults, expected):
+                self.load(text)
 
 
 class AnalysisViewTests(AppTestCase):
@@ -218,3 +361,50 @@ class AnalysisViewTests(AppTestCase):
         response = self.client.get(reverse('datasets'))
         self.assertContains(response, reverse('dataset_analysis', args=[table.UUID]))
         self.assertNotContains(response, reverse('dataset_analysis', args=[other.UUID]))
+
+    def test_classification_example_renders(self):
+        response = self.get(self.owner, self.make_dataset(content=CLASSIFICATION_EXAMPLE.read_bytes()),
+                            model='y_pred_model_b')
+        self.assertEqual([m['name'] for m in response.context['models']], ['y_pred_model_a', 'y_pred_model_b'])
+        self.assertTrue(response.context['models'][1]['selected'])
+        self.assertContains(response, '<h1 class="h2 mb-0">Results Analysis</h1>', html=True)
+        self.assertContains(response, 'All 400 rows are used')
+        self.assertContains(response, 'Column is_ood is missing')
+        self.assertNotContains(response, 'id="ood-data"')
+        self.assertNotContains(response, 'cannot be analyzed')
+
+    def test_mixed_file_shows_both_and_keeps_every_selection(self):
+        content = (b'is_ood,ood_score_a,ood_score_b,y_true,y_pred_a,y_pred_b\n'
+                   b'0,1,1,cat,cat,cat\n0,2,2,dog,cat,fox\n1,3,3,,,\n')
+        response = self.get(self.owner, self.make_dataset(content=content),
+                            method='ood_score_b', invert='ood_score_b', model='y_pred_b')
+        self.assertContains(response, 'id="ood-data"')
+        self.assertContains(response, '2 ID rows are used')
+        self.assertContains(response, '1 OOD row is excluded')
+        self.assertContains(response, 'fox')
+        self.assertContains(response, 'n/a')
+        # One form, so submitting either section sends the selections of both
+        html = response.content.decode()
+        form = html.split('<form method="get">')[1].split('</form>')[0]
+        for name, value in (('method', 'ood_score_b'), ('invert', 'ood_score_b'), ('model', 'y_pred_b')):
+            self.assertRegex(form, f'name="{name}" value="{value}"[^>]* checked>')
+
+    def test_half_present_group_is_explained(self):
+        content = b'is_ood,ood_score,y_true\n0,1,a\n1,2,a\n'
+        response = self.get(self.owner, self.make_dataset(content=content))
+        self.assertContains(response, 'id="ood-data"')
+        self.assertContains(response, 'There is no prediction column')
+        self.assertNotContains(response, 'cannot be analyzed')
+
+    def test_class_names_are_escaped(self):
+        content = b'y_true,y_pred_<b>\n<script>alert(1)</script>,x\n'
+        response = self.get(self.owner, self.make_dataset(content=content))
+        self.assertContains(response, '&lt;script&gt;alert(1)')
+        self.assertNotContains(response, '<script>alert(1)')
+        self.assertNotContains(response, 'y_pred_<b>')
+
+    @override_settings(ANALYSIS_MAX_CLASSES=2)
+    def test_class_limit_setting(self):
+        response = self.get(self.owner, self.make_dataset(content=CLASSIFICATION_EXAMPLE.read_bytes()))
+        self.assertContains(response, 'more than 2 distinct classes')
+        self.assertContains(response, 'cannot be analyzed')
