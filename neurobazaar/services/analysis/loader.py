@@ -60,6 +60,9 @@ def load_results(file, max_rows, max_methods, max_classes, max_cells):
     - probabilities: {prediction column: {class index: probabilities}} for the same rows, only for models with a column
       for every class they need. max_cells limits the values (rows x columns) read for it.
     - probability_problems: like confidence_problems.
+    - samples: {ids, is_ood, y_true, problem}, with one entry per row of the file, to tell whether two files hold the
+      same samples. Only valid next to an analysis that is not None. An absent y_true is ''. problem says why there
+      are no ids, or is None.
     """
     return read_csv(file, lambda reader: _parse(reader, max_rows, max_methods, max_classes, max_cells))
 
@@ -160,6 +163,7 @@ def _parse(reader, max_rows, max_methods, max_classes, max_cells):
     result = {'ood': None, 'classification': None, 'confidence': {},
               'probabilities': {}, 'probability_problems': probability_problems,
               'confidence_problems': confidence_problems + unpaired,
+              'samples': {'ids': [], 'is_ood': [], 'y_true': [], 'problem': None},
               'problems': {'ood': ood_problems, 'classification': class_problems}}
     if ood_problems and class_problems:
         return result
@@ -176,6 +180,12 @@ def _parse(reader, max_rows, max_methods, max_classes, max_cells):
     if not class_problems:
         paired_names = {name for name, *_ in probability_columns}
         unpaired_names = [name for name in probability_names if name not in paired_names]
+    samples = result['samples']
+    if header.count('sample_id') != 1:
+        samples['problem'] = f"{'more than one' if 'sample_id' in header else 'no'} sample_id column"
+    id_index = None if samples['problem'] else header.index('sample_id')
+    true_index = header.index('y_true') if header.count('y_true') == 1 else None
+    true_names = {}  # Keeps one copy of each repeated text
     codes = {'': 0}  # Class names in order of appearance. 0 is a missing label, -1 a class past the limit.
     lines = array('q')
     uneven = array('q')
@@ -189,6 +199,10 @@ def _parse(reader, max_rows, max_methods, max_classes, max_cells):
             uneven.append(len(lines) - 1)
             continue
         labels.append(0 if label_index is None else parse_label(row[label_index]))
+        if id_index is not None:
+            samples['ids'].append(row[id_index].strip())
+            name = '' if true_index is None else row[true_index].strip()
+            samples['y_true'].append(true_names.setdefault(name, name))
         for _, index, values in score_columns + confidence_columns:
             values.append(parse_score(row[index]))
         if len(lines) * len(probability_columns) > max_cells:
@@ -209,6 +223,7 @@ def _parse(reader, max_rows, max_methods, max_classes, max_cells):
         raise InvalidResults(f"{describe_rows(uneven, lines)} do not have the same number of values as the header.")
 
     labels = np.array(labels)
+    samples['is_ood'] = labels == 1
     bad = np.flatnonzero(labels == BAD_LABEL)
     if bad.size:
         problem = (f"Column is_ood: {describe_rows(bad, lines)} with a missing or unknown label. "

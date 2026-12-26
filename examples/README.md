@@ -33,7 +33,7 @@ A UTF-8, comma-separated CSV file with a header row. It needs the columns of at 
 | `confidence` or `confidence_<model>` | confidence and calibration, optional | The model's probability for the class it predicts, from 0 to 1. `confidence` belongs to `y_pred`, `confidence_<model>` to `y_pred_<model>`. |
 | `probability:<class>` or `probability_<model>:<class>` | curves for each class, optional | The model's probability for this class, from 0 to 1, with one column for every class. `probability:cat` belongs to `y_pred`, `probability_<model>:cat` to `y_pred_<model>`. A row need not sum to 1. |
 | `emb_<name>` | embedding page, optional | Finite numbers: the features to project. Without them, the page uses the other numeric columns. |
-| `sample_id` | nothing | Any text. The embedding page shows it. |
+| `sample_id` | comparing result files, optional | Any text, different in every row. The page that compares result files uses it to check that they hold the same samples, and the embedding page shows it. |
 
 Other columns are ignored. Missing or invalid labels and scores are reported, never skipped or replaced.
 

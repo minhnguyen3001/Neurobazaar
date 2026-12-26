@@ -27,6 +27,7 @@ from neurobazaar.services.analysis.loader import InvalidResults, load_results
 from neurobazaar.services.analysis.ood import analyze_method, summarize
 from neurobazaar.services.analysis.overview import (MISSING, correlate, describe_chart, load_table, numeric_columns,
                                                     scatter)
+from neurobazaar.services.analysis.results import classification_rows, compare_samples, index_samples, ood_rows
 from neurobazaar.services.datastorage.datastore_manager import getDataStoreManager
 
 # Create your views here.
@@ -316,12 +317,15 @@ def datasets(request):
 
     return render(request, 'datasets.html', context)
 
+def read_results(dataset):
+    return read_dataset(dataset, load_results, settings.ANALYSIS_MAX_ROWS, settings.ANALYSIS_MAX_METHODS,
+                        settings.ANALYSIS_MAX_CLASSES, settings.ANALYSIS_MAX_CELLS)
+
 @login_required
 def dataset_analysis(request, dataset_id):
     dataset = get_dataset_or_404(visible_datasets(request.user), dataset_id)
     context = {'dataset': dataset, 'username': request.user.username}
-    results, problems = read_dataset(dataset, load_results, settings.ANALYSIS_MAX_ROWS, settings.ANALYSIS_MAX_METHODS,
-                                     settings.ANALYSIS_MAX_CLASSES, settings.ANALYSIS_MAX_CELLS)
+    results, problems = read_results(dataset)
     if problems:
         return render(request, 'analysis.html', {**context, 'problems': problems})
 
@@ -449,6 +453,51 @@ def dataset_compare(request, dataset_id):
         else:
             context['chart_data'] = data and {'name': name, **data}
     return render(request, 'compare.html', context)
+
+MAX_OTHER_RESULTS = 4  # Bounds the memory and time of one request
+
+@login_required
+def dataset_results(request, dataset_id):
+    visible = visible_datasets(request.user)
+    dataset = get_dataset_or_404(visible, dataset_id)
+    others = visible.filter(Name__iendswith='.csv').exclude(UUID=dataset.UUID)
+    chosen = set(request.GET.getlist('with')) - {str(dataset.UUID)}
+    context = {'dataset': dataset, 'username': request.user.username, 'chosen': chosen, 'max_others': MAX_OTHER_RESULTS,
+               'others': others.select_related('Username').order_by('Name', 'Created')}
+    if len(chosen) > MAX_OTHER_RESULTS:
+        return render(request, 'results.html', {**context, 'too_many': True})
+    # As keys, so a file that is given twice is read once
+    files = dict.fromkeys([dataset, *(get_dataset_or_404(visible, other) for other in request.GET.getlist('with'))])
+
+    inverted = request.GET.getlist('invert')
+    tables = {kind: {'rows': [], 'samples': [], 'left_out': [], 'first': None} for kind in ('ood', 'classification')}
+    failed = []
+    first = {}  # The samples of the first file in each table
+    for number, file in enumerate(files, 1):
+        name = f'{number}. {file.Name}'  # Names can repeat
+        results, problems = read_results(file)
+        if not problems and not results['ood'] and not results['classification']:
+            problems = dict.fromkeys(results['problems']['ood'] + results['problems']['classification'])
+        if problems:
+            failed.append({'name': name, 'problems': problems})
+            continue
+        for kind, table in tables.items():
+            if not results[kind]:
+                table['left_out'].append({'name': name, 'problems': results['problems'][kind]})
+                continue
+            rows = ood_rows(results, inverted) if kind == 'ood' else classification_rows(results)
+            table['rows'] += [{'file': name, **row} for row in rows]
+            samples = index_samples(results['samples'], id_only=kind == 'classification')
+            if kind in first:
+                table['samples'].append({'name': name, **compare_samples(first[kind], samples)})
+            else:
+                first[kind], table['first'] = samples, name
+    for table in tables.values():
+        table['unfair'] = any(file['status'] != 'same samples' for file in table['samples'])
+    methods = {row['name']: row['inverted'] for row in tables['ood']['rows']}
+    tables['ood']['rows'].sort(key=lambda row: -row['auroc'])
+    tables['classification']['rows'].sort(key=lambda row: -row['accuracy'])
+    return render(request, 'results.html', {**context, 'tables': tables, 'failed': failed, 'methods': methods.items()})
 
 @login_required
 def dataset_embedding(request, dataset_id):

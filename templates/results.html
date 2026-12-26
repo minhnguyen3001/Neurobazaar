@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+
+{% block title %}Compare results of {{ dataset.Name }}{% endblock title %}
+{% block nav4 %} d-none {% endblock nav4 %}
+{% block body %}
+
+<!-- Masthead-->
+<header class="masthead analysis-masthead">
+    <div class="container">
+        <h1 class="h2 mb-0">Compare Results</h1>
+        <div class="text-break">{{ dataset.Name }}</div>
+    </div>
+</header>
+
+<main class="container py-4 analysis">
+    <a class="link-dark" href="{% url 'dataset_analysis' dataset.UUID %}">&larr; Back to the analysis of this file</a>
+
+    <form method="get">
+    <section class="mt-3" aria-labelledby="choose-heading">
+        <h2 class="h4" id="choose-heading">Files</h2>
+        <p class="text-break">The first file is <strong>{{ dataset.Name }}</strong>. Choose at most {{ max_others }} more, which
+            limits the memory one page can use.</p>
+        {% if too_many %}<div class="alert alert-danger" role="alert">You chose {{ chosen|length }} files. Choose at most {{ max_others }} more files.</div>{% endif %}
+        {% if others %}
+        <fieldset class="mb-3">
+            <legend class="fs-6">Files to compare with</legend>
+            <div class="files border rounded p-2">
+                {% for other in others %}<div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="with-{{ forloop.counter }}" name="with" value="{{ other.UUID }}" autocomplete="off"{% if other.UUID|stringformat:"s" in chosen %} checked{% endif %}>
+                    <label class="form-check-label text-break" for="with-{{ forloop.counter }}">{{ other.Name|truncatechars:80 }} ({{ other.Username.username }}, {{ other.Repository }}, {{ other.Created|date:"Y-m-d" }})</label>
+                </div>
+                {% endfor %}
+            </div>
+        </fieldset>
+        {% else %}<p>There is no other CSV file to compare with. Upload one on the Datasets page.</p>{% endif %}
+        {% if methods %}
+        <fieldset class="mb-3">
+            <legend class="fs-6">Higher = ID: tick the scores where a higher value means in-distribution, such as maximum softmax probability</legend>
+            {% for name, inverted in methods %}<div class="form-check">
+                <input class="form-check-input" type="checkbox" id="invert-{{ forloop.counter }}" name="invert" value="{{ name }}" autocomplete="off"{% if inverted %} checked{% endif %}>
+                <label class="form-check-label text-break" for="invert-{{ forloop.counter }}">{{ name }}</label>
+            </div>
+            {% endfor %}
+        </fieldset>
+        {% endif %}
+        {% if others or methods %}<button type="submit" class="btn btn-primary">Compare</button>{% endif %}
+    </section>
+    </form>
+
+    {% if failed %}
+    <div class="alert alert-danger mt-3" role="alert">
+        <strong>These files have no results to compare.</strong>
+        {% for file in failed %}
+        <div class="mt-2 text-break">{{ file.name }}:</div>
+        <ul class="mb-0">
+            {% for problem in file.problems %}<li class="text-break">{{ problem }}</li>{% endfor %}
+        </ul>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if tables.ood.first or tables.classification.first %}
+    <p class="mt-4 mb-0">Files count as having the same samples when they have the same <code>sample_id</code> values, each with the
+        same <code>is_ood</code> and <code>y_true</code> where both files give one. No rows are dropped or matched up:
+        every number covers all the rows its analysis uses in that file, as on the Analyze page.</p>
+
+    <section class="mt-5" aria-labelledby="ood-heading">
+        <h2 class="h4" id="ood-heading">OOD detection methods</h2>
+        {% include 'results_samples.html' with table=tables.ood %}
+        {% if tables.ood.rows %}
+        <p>Highest AUROC first. AUPR has OOD as the positive class (AUPR-out on the Analyze page) and depends on the share of OOD
+            samples, so do not compare it between files where that share differs.</p>
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="ood-heading">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col" class="name">File</th>
+                        <th scope="col" class="name">Method</th>
+                        <th scope="col" class="text-end">AUROC &uarr;</th>
+                        <th scope="col" class="text-end">AUPR &uarr;</th>
+                        <th scope="col" class="text-end">FPR at 95% TPR &darr;</th>
+                        <th scope="col" class="text-end">ID samples</th>
+                        <th scope="col" class="text-end">OOD samples</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in tables.ood.rows %}
+                    <tr>
+                        <td class="text-break">{{ row.file }}</td>
+                        <th scope="row" class="text-break">{{ row.name }}{% if row.inverted %} <span class="fw-normal">(higher = ID)</span>{% endif %}</th>
+                        <td class="text-end">{{ row.auroc|floatformat:4 }}
+                            {% if row.auroc < 0.5 %}<div class="small text-danger">Below 0.5: check the direction</div>{% endif %}</td>
+                        <td class="text-end">{{ row.aupr_out|floatformat:4 }}</td>
+                        <td class="text-end">{{ row.fpr95|floatformat:4 }}</td>
+                        <td class="text-end">{{ row.n_id }}</td>
+                        <td class="text-end">{{ row.n_ood }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </section>
+
+    <section class="mt-5" aria-labelledby="classification-heading">
+        <h2 class="h4" id="classification-heading">Classification models</h2>
+        {% include 'results_samples.html' with table=tables.classification %}
+        {% if tables.classification.rows %}
+        <p>Highest accuracy first. Only in-distribution rows count. The expected calibration error is the average gap between
+            confidence and accuracy. It is n/a for a model without a usable confidence column; the Analyze page says why.</p>
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="classification-heading">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col" class="name">File</th>
+                        <th scope="col" class="name">Model</th>
+                        <th scope="col" class="text-end">Accuracy &uarr;</th>
+                        <th scope="col" class="text-end">Balanced accuracy &uarr;</th>
+                        <th scope="col" class="text-end">Macro F1 &uarr;</th>
+                        <th scope="col" class="text-end">Expected calibration error &darr;</th>
+                        <th scope="col" class="text-end">Samples</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in tables.classification.rows %}
+                    <tr>
+                        <td class="text-break">{{ row.file }}</td>
+                        <th scope="row" class="text-break">{{ row.name }}</th>
+                        <td class="text-end">{{ row.accuracy|floatformat:4 }}</td>
+                        <td class="text-end">{{ row.balanced_accuracy|floatformat:4 }}</td>
+                        <td class="text-end">{{ row.macro_f1|floatformat:4 }}</td>
+                        <td class="text-end">{% if row.ece is None %}n/a{% else %}{{ row.ece|floatformat:4 }}{% endif %}</td>
+                        <td class="text-end">{{ row.n_samples }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </section>
+    {% endif %}
+</main>
+
+{% include 'analysis_style.html' %}
+<style>
+    .files { max-height: 16rem; overflow-y: auto; }
+    .name { min-width: 11rem; }
+</style>
+{% endblock body %}

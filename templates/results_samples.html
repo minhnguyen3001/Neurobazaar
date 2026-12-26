@@ -1,0 +1,21 @@
+{# Which files are missing from a table and whether the others hold the same samples. Needs table #}
+{% if table.unfair %}
+<div class="alert alert-warning" role="alert">
+    <strong>This ranking may not be fair.</strong> Not every file is known to have the same samples, so the ranking mixes
+    differences between the models with differences between the data.
+</div>
+{% endif %}
+{% if table.samples %}
+<p class="text-break mb-1">Compared with the first file in this table, {{ table.first }}:</p>
+<ul>
+    {% for file in table.samples %}<li class="text-break">{{ file.name }}: <strong>{{ file.status }}</strong>{% if file.reasons %}. {{ file.reasons|join:" " }}{% endif %}</li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% if table.left_out %}
+<p class="mb-1">Not in this table:</p>
+<ul>
+    {% for file in table.left_out %}<li class="text-break">{{ file.name }}: {{ file.problems|join:" " }}</li>
+    {% endfor %}
+</ul>
+{% endif %}

@@ -97,6 +97,7 @@ class CachedPagesTests(AppTestCase):
             'dataset_overview': [{}, {'column': 9, 'x': 9, 'y': 10}, {'column': 11}],
             'dataset_analysis': [{}, {'method': 'ood_score_b', 'invert': 'ood_score_b', 'model': 'y_pred_b'}],
             'dataset_compare': [{'with': other.UUID}, {'with': other.UUID, 'column': 3}, {'with': dataset.UUID}],
+            'dataset_results': [{}, {'with': other.UUID, 'invert': 'ood_score_b'}],
             'dataset_embedding': [{}, {'scale': 'standard', 'color': 9}, {'method': 'tsne', 'color': 'correct-5'}],
         }
 
@@ -118,14 +119,17 @@ class CachedPagesTests(AppTestCase):
 
     def test_access_is_checked_when_the_cache_is_filled(self):
         private, public = self.make_dataset(), self.make_dataset('public')
-        for view in ('dataset_overview', 'dataset_analysis', 'dataset_embedding', 'dataset_compare'):
+        for view in ('dataset_overview', 'dataset_analysis', 'dataset_embedding', 'dataset_compare',
+                     'dataset_results'):
             self.assertEqual(self.get(view, private, **{'with': public.UUID}).status_code, 200)
         self.client.force_login(self.other)
-        for view in ('dataset_overview', 'dataset_analysis', 'dataset_embedding', 'dataset_compare'):
+        for view in ('dataset_overview', 'dataset_analysis', 'dataset_embedding', 'dataset_compare',
+                     'dataset_results'):
             url = reverse(view, args=[private.UUID])
             self.assertEqual(self.client.get(url, {'with': public.UUID}).status_code, 404)
-        url = reverse('dataset_compare', args=[public.UUID])
-        self.assertEqual(self.client.get(url, {'with': private.UUID}).status_code, 404)
+        for view in ('dataset_compare', 'dataset_results'):
+            url = reverse(view, args=[public.UUID])
+            self.assertEqual(self.client.get(url, {'with': private.UUID}).status_code, 404)
 
     def test_unavailable_file_gives_the_same_error_when_cached(self):
         dataset = self.make_dataset()

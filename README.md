@@ -34,6 +34,7 @@ Runs on your own machine. No API keys, no paid services. It is under active deve
 | 🔁 **Compare two datasets** | Which columns drifted between a reference and a current file: PSI, Kolmogorov-Smirnov test, missing values, new categories and overlaid distributions. |
 | 🚨 **Score OOD detectors** | AUROC, AUPR and FPR at 95% TPR, score histograms, ROC and precision-recall curves, an adjustable threshold, methods side by side. |
 | 🎯 **Compare classifiers** | Accuracy, balanced accuracy, precision, recall and F1 overall and per class, with confusion matrices, and ROC and precision-recall curves for each class. |
+| 🏆 **Rank results across files** | OOD detectors and classifiers from up to five result files in one table each, with a warning when the files do not hold the same samples. |
 | 🌡️ **Check confidence** | Reliability diagrams, calibration errors, Brier score and accuracy at confidence thresholds. |
 | 🗺️ **See the embedding** | PCA or t-SNE, colored by any column, with each sample's values, image and nearest neighbors. |
 | 🗄️ **Keep datasets** | On the local filesystem or in MongoDB GridFS, as public, private and favorite lists. |

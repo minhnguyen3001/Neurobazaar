@@ -51,3 +51,15 @@ Upload a CSV file with a `y_true` column and one `y_pred_<model>` column per mod
 Add a `confidence_<model>` column with the model's probability for its predicted class to also see how well its confidence matches its accuracy. High confidence does not prove that a prediction is correct.
 
 Add one `probability_<model>:<class>` column for every class, such as `probability_forest:cat`, to also see the ROC and precision-recall curves of each class against all the others, with its AUROC and average precision. Read the precision-recall curve against the dashed line, which is the share of rows that belong to the class. A class that no row has, or that every row has, shows n/a and is left out of the averages.
+
+## Comparing Results Across Files
+
+On the Analyze page, click **Compare these results with other files**, tick up to 4 more CSV files and click **Compare**. One table ranks the OOD detection methods of all files by AUROC and another ranks the classification models by accuracy, with the same numbers as on the Analyze page.
+
+A ranking is only fair when every model was scored on the same samples. To let the page check this, give each file a `sample_id` column with a different value in every row. Each file is compared with the first one in the table:
+
+- **same samples:** both files have the same `sample_id` values, and each has the same `is_ood` and `y_true` where both files give one. Classification looks only at the in-distribution rows.
+- **different samples:** the page says what differs and for how many samples.
+- **cannot tell:** a `sample_id` column is missing, or it has empty or repeated values.
+
+The page warns you unless every file has the same samples. It never drops or matches up rows: each number always covers all the rows its analysis uses in that file. The check compares ids and labels, not the images or measurements behind them.
