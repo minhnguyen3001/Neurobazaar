@@ -9,8 +9,7 @@ class LocalFSDatastore(AbstractDatastore):
         super().__init__(DatastoreType.LocalFSDatastore)
         self._storeDirPath = storeDirPath
         
-        if not os.path.exists(storeDirPath):
-            os.makedirs(storeDirPath)
+        os.makedirs(storeDirPath, exist_ok=True)
     
     def putDataset(self,uploadedFile: UploadedFile) -> str:
         datasetUUID = uuid.uuid4()

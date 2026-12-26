@@ -128,9 +128,17 @@ pip install -r requirements.txt
 npm install
 ```
 
-### 4. Configure MongoDB
+### 4. Configure the environment
 
-Start (or point to) a MongoDB instance, then update the connection details used by `pymongo` in `neurobazaar/settings.py` to match your environment.
+Settings come from environment variables, listed in `.env.example`. For local development, debug mode is enough:
+
+```bash
+export DJANGO_DEBUG=1
+```
+
+Without `DJANGO_DEBUG=1`, `DJANGO_SECRET_KEY` and `DJANGO_ALLOWED_HOSTS` are required.
+
+MongoDB is optional. A superuser adds MongoDB datastores on the Datastore page.
 
 ### 5. Apply Django migrations
 
@@ -182,7 +190,7 @@ python test_app.py
 ## Roadmap
 
 - [ ] Pin dependency versions in `requirements.txt` / `package.json` for reproducible installs
-- [ ] Document required environment variables and MongoDB configuration
+- [x] Document required environment variables and MongoDB configuration
 - [ ] Double check `.gitmodules` — the `trame-tutorial` entry has no `path` set, which may prevent it from checking out correctly
 - [ ] Add screenshots and usage examples to this README
 - [ ] Add automated tests and CI

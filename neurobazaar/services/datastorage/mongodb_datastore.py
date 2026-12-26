@@ -1,5 +1,4 @@
-from uuid import UUID
-import uuid
+from urllib.parse import quote_plus
 from neurobazaar.services.datastorage.abstract_datastore import AbstractDatastore, DatastoreType
 from django.core.files.uploadedfile import UploadedFile
 from bson.binary import Binary
@@ -17,7 +16,7 @@ class MongoDBDatastore(AbstractDatastore):
         self.__host = host
         self.__port = port
         self.__database = database
-        uri = f"mongodb://{username}:{password}@{host}:{port}/"
+        uri = f"mongodb://{quote_plus(username)}:{quote_plus(password)}@{host}:{port}/"
         try:
             self._client = MongoClient(uri, serverSelectionTimeoutMS=5000)
             self._client.server_info()  # Force connection on a request as the MongoClient's connect is lazy.

@@ -13,12 +13,12 @@ class HomeConfig(AppConfig):
             try:
                 # Configure the default datastore if it there are not datastores in the database
                 from home.models import LocalFSDatastores
-                from neurobazaar.settings import DATASTORE
+                from django.conf import settings
                 if not LocalFSDatastores.objects.exists():
                     datastoreUUID = uuid.uuid4()
                     LocalFSDatastores.objects.create(Name="default",
                                                      Type="localfs",
-                                                     Directory_Path=DATASTORE['default']['PATH'])
+                                                     Directory_Path=settings.DATASTORE['default']['PATH'])
 
                 # Set all of the datastores to disconnected
                 from home.models import Datastores
@@ -28,7 +28,7 @@ class HomeConfig(AppConfig):
                 from neurobazaar.services.datastorage.datastore_manager import getDataStoreManager
                 manager = getDataStoreManager()
                 manager.refresh()
-                Datastores.objects.update(Connected=True)
+                Datastores.objects.filter(UUID__in=manager.getDatastoreUUIDs()).update(Connected=True)
                 
             except OperationalError:
                 pass

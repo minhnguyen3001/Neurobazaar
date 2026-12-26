@@ -1,14 +1,10 @@
 from uuid import UUID
-from django.shortcuts import render
 from home.models import LocalFSDatastores, MongoDBDatastores
 from neurobazaar.services.datastorage.abstract_datastore import AbstractDatastore
 from neurobazaar.services.datastorage.localfs_datastore import LocalFSDatastore
 from neurobazaar.services.datastorage.mongodb_datastore import MongoDBDatastore
 import threading
 import logging
-
-# Configure logging
-logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
 
 datastore_manager = None
 
@@ -45,7 +41,10 @@ class DatastoreManager:
         # Create objects that exist in the model but not in the runtime
         for datastoreUUID, record in records.items():
             if datastoreUUID not in self._datastores:
-                self.addLocalFSDatastore(datastoreUUID, record.Directory_Path)
+                try:
+                    self.addLocalFSDatastore(datastoreUUID, record.Directory_Path)
+                except OSError as e:
+                    logging.error(f"Datastore {datastoreUUID} is unavailable: {e}")
     
     def refreshMongoDBDatastores(self):
         records = {record.UUID: record for record in MongoDBDatastores.objects.all()}
@@ -53,21 +52,24 @@ class DatastoreManager:
         # Create objects that exist in the model but not in the runtime
         for datastoreUUID, record in records.items():
             if datastoreUUID not in self._datastores:
-                self.addMongoDBDatastore(datastoreUUID,
-                                         record.Username,
-                                         record.Password,
-                                         record.Host,
-                                         record.Port,
-                                         record.Database)
+                try:
+                    self.addMongoDBDatastore(datastoreUUID,
+                                             record.Username,
+                                             record.Password,
+                                             record.Host,
+                                             record.Port,
+                                             record.Database)
+                except ConnectionError as e:
+                    logging.error(f"Datastore {datastoreUUID} is unavailable: {e}")
         
-    def addLocalFSDatastore(self, datastoreUUID: str, storeDirPath: str):
+    def addLocalFSDatastore(self, datastoreUUID: UUID, storeDirPath: str):
         logging.info(f"\n\nAdding datastore with UUID: {datastoreUUID}")
         datastore = LocalFSDatastore(storeDirPath)
         self._datastores[datastoreUUID] = datastore
         logging.debug(f"Current datastores: {self._datastores}\n\n")
         
     def addMongoDBDatastore(self,
-                            datastoreUUID: str,
+                            datastoreUUID: UUID,
                             username: str,
                             password: str,
                             host: str,
@@ -78,6 +80,9 @@ class DatastoreManager:
         self._datastores[datastoreUUID] = datastore
         logging.debug(f"MongoDB datastore added: {datastoreUUID}")
     
+    def getDatastoreUUIDs(self) -> list:
+        return list(self._datastores)
+
     def getDatastore(self, dataStoreUUID : str) -> AbstractDatastore:
         uuid_obj = UUID(dataStoreUUID)
         if uuid_obj in self._datastores:
@@ -90,7 +95,6 @@ class DatastoreManager:
         uuid_obj = UUID(datastoreUUID)
         if uuid_obj in self._datastores:
             del self._datastores[uuid_obj]
-            datastore_manager.refresh()
             logging.info(f"Datastore with UUID: {datastoreUUID} removed")
         else:
             logging.warning(f"Datastore with UUID: {datastoreUUID} not found")

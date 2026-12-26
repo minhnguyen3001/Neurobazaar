@@ -1,16 +1,19 @@
+import logging
 import time
-from django.http import FileResponse
+from django.conf import settings
+from django.http import FileResponse, Http404
 from django.shortcuts import render, redirect
 from django.contrib import messages
 from django.contrib.auth.models import User
 from django.contrib.auth import logout, authenticate, login
 from django.contrib.auth.decorators import login_required
-from django.utils import timezone
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import F, Q
 from django.db.models.deletion import ProtectedError
+from pymongo.errors import PyMongoError
 from home.models import Datasets, Datastores, LocalFSDatastores, MongoDBDatastores
 from neurobazaar.services.datastorage.datastore_manager import getDataStoreManager
-import os
-import uuid
 
 # Create your views here.
 def index(request):
@@ -23,66 +26,63 @@ def logoutUser(request):
     logout(request)
     return redirect('/login_register')
 
+@login_required
 def datastore(request):
-    username = request.user.username
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    protected_error = False
     # Handle form submissions for adding or removing datastores
     if request.method == 'POST':
         if 'add_datastore' in request.POST:
             database_type = request.POST.get('database')
-            if database_type == 'filesystem':
-                path = request.POST.get('destination_path')
-                datastore_name = request.POST.get('datastore_name')
-                manager = getDataStoreManager()
-                datastore_id = uuid.uuid4()
-                manager.addLocalFSDatastore(datastore_id,path)
-                new_local_fs = LocalFSDatastores(
-                    UUID=str(datastore_id),  
-                    Name=datastore_name,
-                    Type = "filesystem",
-                    Connected=True,
-                    Directory_Path=path 
-                )
-                new_local_fs.save()
-
-            elif database_type == 'mongodb':
-                host = request.POST.get('host_mongo')
-                port = request.POST.get('port_mongo')
-                username = request.POST.get('username_mongo')
-                password = request.POST.get('password_mongo')
-                database = request.POST.get('database_mongo')
-                datastore_name = request.POST.get('datastore_name_mongo')
-                datastore_id = uuid.uuid4()
-                manager = getDataStoreManager()
-                manager.addMongoDBDatastore(str(datastore_id), username, password, host, port, database)
-
-                new_mongodb = MongoDBDatastores(
-                    UUID=str(datastore_id),
-                    Name=datastore_name,
-                    Type="mongodb",
-                    Connected=True,
-                    Host=host,
-                    Port=port,
-                    Username=username,
-                    Password=password,
-                    Database=database
-                )
-                new_mongodb.save()
-                
-        elif 'remove_datastore' in request.POST:
-            datastore_id = request.POST.get('datastore_id')
             manager = getDataStoreManager()
-            
             try:
-                manager.removeDataStore(datastore_id)
-                Datastores.objects.filter(UUID=datastore_id).delete()
+                if database_type == 'filesystem':
+                    record = LocalFSDatastores(
+                        Name=request.POST.get('datastore_name', ''),
+                        Type='localfs',
+                        Connected=True,
+                        Directory_Path=request.POST.get('destination_path', '').strip()
+                    )
+                    record.full_clean()
+                    manager.addLocalFSDatastore(record.UUID, record.Directory_Path)
+                    record.save()
+
+                elif database_type == 'mongodb':
+                    record = MongoDBDatastores(
+                        Name=request.POST.get('datastore_name_mongo', ''),
+                        Type='mongodb',
+                        Connected=True,
+                        Host=request.POST.get('host_mongo', ''),
+                        Port=request.POST.get('port_mongo', ''),
+                        Username=request.POST.get('username_mongo', ''),
+                        Password=request.POST.get('password_mongo', ''),
+                        Database=request.POST.get('database_mongo', '')
+                    )
+                    record.full_clean(exclude=['Collection'])  # The form does not ask for a collection
+                    manager.addMongoDBDatastore(record.UUID, record.Username, record.Password,
+                                                record.Host, record.Port, record.Database)
+                    record.save()
+
+            except ValidationError as e:
+                for field, errors in e.message_dict.items():
+                    messages.error(request, f"Datastore not added. {field.replace('_', ' ')}: {' '.join(errors)}")
+            except OSError as e:  # Includes ConnectionError from an unreachable MongoDB
+                messages.error(request, f"Datastore not added. {e}")
+
+        elif 'remove_datastore' in request.POST:
+            try:
+                datastore = Datastores.objects.get(UUID=request.POST.get('datastore_id'))
+                datastore_id = str(datastore.UUID)
+                # Delete the record first: a protected datastore must stay usable
+                datastore.delete()
+                getDataStoreManager().removeDataStore(datastore_id)
                 messages.success(request, "Datastore removed successfully.")
-            except ProtectedError as e:
-                # Here we catch and handle the protected error
-                return render(request, 'datastore.html', {
-                    'protected_error': "Cannot delete this datastore because it is still referenced by other objects.",
-                    'datastores': Datastores.objects.all()
-                })
-        
+            except ProtectedError:
+                protected_error = True
+            except (Datastores.DoesNotExist, ValidationError):
+                messages.error(request, "Datastore not found.")
+
         elif 'connect_datastore' in request.POST:
             datastore_id = request.POST.get('connect_datastore')
             try:
@@ -90,7 +90,7 @@ def datastore(request):
                 datastore.Connected = True
                 datastore.save()
                 messages.success(request, f"{datastore.Name} connected successfully.")
-            except Datastores.DoesNotExist:
+            except (Datastores.DoesNotExist, ValidationError):
                 messages.error(request, "Datastore not found.")
 
         elif 'disconnect_datastore' in request.POST:
@@ -100,11 +100,15 @@ def datastore(request):
                 datastore.Connected = False
                 datastore.save()
                 messages.success(request, f"{datastore.Name} disconnected successfully.")
-            except Datastores.DoesNotExist:
+            except (Datastores.DoesNotExist, ValidationError):
                 messages.error(request, "Datastore not found.")
 
     datastores = Datastores.objects.all()
-    return render(request, 'datastore.html', {'datastores': datastores, 'username': username})
+    return render(request, 'datastore.html', {
+        'datastores': datastores,
+        'username': request.user.username,
+        'protected_error': protected_error
+    })
     
 def login_register(request):
     login_form_visible = True
@@ -131,142 +135,134 @@ def login_register(request):
                 register_form_visible = True
                 login_form_visible = False
 
-            elif len(password1) < 8:
-                messages.error(request, 'Password must be at least 8 characters long.')
-                register_form_visible = True
-                login_form_visible = False
-
-            elif password1.isdigit():
-                messages.error(request, 'Password cannot be entirely numeric.')
-                register_form_visible = True
-                login_form_visible = False
-
             elif User.objects.filter(username=username).exists():
                 messages.error(request, 'Username already exists.')
                 register_form_visible = True
                 login_form_visible = False
 
             else:
-                # Create user if all checks pass
-                user = User.objects.create_user(username=username, password=password1)
-                user.save()
-                messages.success(request, 'Account created successfully. You can now login.')
-                return redirect('/login_register')
+                try:
+                    validate_password(password1, user=User(username=username))
+                except ValidationError as e:
+                    for error in e.messages:
+                        messages.error(request, error)
+                    register_form_visible = True
+                    login_form_visible = False
+                else:
+                    # Create user if all checks pass
+                    User.objects.create_user(username=username, password=password1)
+                    messages.success(request, 'Account created successfully. You can now login.')
+                    return redirect('/login_register')
 
     # If GET request or form submission didn't succeed, render the login/register form
     return render(request, 'login_register.html', {'login_form_visible': login_form_visible, 'register_form_visible': register_form_visible})
 
+def visible_datasets(user):
+    return Datasets.objects.filter(Q(Repository='public') | Q(Username=user))
+
+def get_dataset_or_404(queryset, dataset_id):
+    try:
+        return queryset.get(UUID=dataset_id)
+    except (Datasets.DoesNotExist, ValidationError):  # ValidationError: malformed UUID
+        raise Http404("Dataset not found")
+
+def upload_dataset(request):
+    """Stores the posted file, or returns the reason it was refused."""
+    start_time = time.time()
+    dname = request.FILES.get('dname')
+    repo = request.POST.get('repo')
+    if dname is None:
+        return "Choose a file to upload."
+    # shortcut: the body is already spooled to temp disk here, cap it at the web server when deploying publicly
+    if dname.size > settings.MAX_UPLOAD_BYTES:
+        return f"File is too large. The limit is {settings.MAX_UPLOAD_BYTES // (1024 * 1024)} MB."
+    if repo not in ('public', 'private'):
+        return "Repository must be public or private."
+    try:
+        datastore_instance = Datastores.objects.get(UUID=request.POST.get('datastore'))
+    except (Datastores.DoesNotExist, ValidationError):
+        return "The selected datastore does not exist."
+    if not datastore_instance.Connected:
+        return f"Datastore {datastore_instance.Name} is not connected."
+    datastore = getDataStoreManager().getDatastore(str(datastore_instance.UUID))
+    if datastore is None:
+        return f"Datastore {datastore_instance.Name} is not available."
+    try:
+        datasetid = datastore.putDataset(dname)
+    except (OSError, PyMongoError):
+        logging.exception("Dataset upload failed")
+        return f"The file could not be stored in datastore {datastore_instance.Name}."
+
+    Datasets.objects.create(
+        Username=request.user,
+        Name=dname.name,
+        UUID=datasetid,
+        Datastore_UUID=datastore_instance,
+        Description=request.POST.get('description', ''),
+        Repository=repo,
+    )
+    messages.info(request, f"File uploaded in {time.time() - start_time:.4f} seconds.")
+
 @login_required
 def datasets(request):
-    username = request.user.username
-    user_instance = User.objects.get(username=username) 
-    upload_time = None  
+    visible = visible_datasets(request.user)
     if request.method == 'POST':
-        try:
-            # Handling file upload and dataset creation
-            if 'dname' in request.FILES and 'description' in request.POST and 'repo' in request.POST:
-                # Get the start time from session or calculate it based on form submission
-                start_time = float(request.session.get('uploadStartTime', time.time() * 1000)) / 1000
-                dname = request.FILES.get('dname')
-                description = request.POST['description']
-                repo = request.POST['repo']
-                datastore = request.POST['datastore']
-                datastore_instance = Datastores.objects.get(UUID=datastore)
-                
-                manager = getDataStoreManager()
-                datastore = manager.getDatastore(datastore)
-                datasetid = datastore.putDataset(dname)
-                
-                metadata = Datasets(
-                    Username=user_instance,
-                    Name=dname.name,
-                    UUID=datasetid,
-                    Datastore_UUID = datastore_instance,
-                    Description=description,
-                    Repository=repo,
-                    Created=timezone.now().date(), 
-                )
-                metadata.save()
-                end_time = time.time()
-                upload_time = end_time - start_time
-                
-                messages.info(request, f"File uploaded in {upload_time:.4f} seconds.")
-                return redirect('datasets')  # Redirect to avoid resubmission of form
-                
-            elif 'like_file' in request.POST or 'dislike_file' in request.POST:
-                action = 'like_file' if 'like_file' in request.POST else 'dislike_file'
-                file_id = request.POST[action]
-                dataset = Datasets.objects.get(UUID=file_id)
-                if action == 'like_file':
-                    dataset.Likes += 1
-                else:
-                    dataset.Dislikes += 1
-                dataset.save()
-                return redirect('datasets')
+        if 'like_file' in request.POST or 'dislike_file' in request.POST:
+            action, field = ('like_file', 'Likes') if 'like_file' in request.POST else ('dislike_file', 'Dislikes')
+            dataset = get_dataset_or_404(visible, request.POST[action])
+            Datasets.objects.filter(UUID=dataset.UUID).update(**{field: F(field) + 1})
 
-            elif 'copy_to_favorites' in request.POST:
-                file_id = request.POST['copy_to_favorites']
-                dataset = Datasets.objects.get(UUID=file_id)
-                if not Datasets.objects.filter(Username=user_instance, UUID=file_id, Repository='favorites').exists():
-                    dataset.pk = None
-                    dataset.Repository = 'favorites'
-                    dataset.save()
-                return redirect('datasets') 
+        elif 'copy_to_favorites' in request.POST:
+            get_dataset_or_404(visible, request.POST['copy_to_favorites']).FavoritedBy.add(request.user)
 
-            elif 'delete_file' in request.POST:
-                file_id = request.POST['delete_file']
-                dataset = Datasets.objects.get(UUID=file_id)
-                dataset.delete()
+        elif 'remove_from_favorites' in request.POST:
+            get_dataset_or_404(visible, request.POST['remove_from_favorites']).FavoritedBy.remove(request.user)
+
+        elif 'delete_file' in request.POST:
+            deletable = Datasets.objects.all() if request.user.is_superuser else Datasets.objects.filter(Username=request.user)
+            get_dataset_or_404(deletable, request.POST['delete_file']).delete()
+
+        # Handling download action
+        elif 'download_file' in request.POST:
+            dataset = get_dataset_or_404(visible, request.POST['download_file'])
+            datastore = getDataStoreManager().getDatastore(str(dataset.Datastore_UUID_id))
+            if datastore is None:
+                messages.error(request, f"The datastore holding {dataset.Name} is not available.")
                 return redirect('datasets')
-            
-            # Handling download action
-            elif 'download_file' in request.POST:
-                start_time = float(request.session.get('uploadStartTime', time.time() * 1000)) / 1000
-                dataset_UUID = request.POST['download_file']
-                dataset = Datasets.objects.get(UUID=dataset_UUID)
-                manager = getDataStoreManager()
-                datastore_instance = dataset.Datastore_UUID
-                datastore = manager.getDatastore(str(datastore_instance.UUID))
+            try:
                 file_obj = datastore.getDataset(str(dataset.UUID))
-                if file_obj is None:
-                    messages.info(request, f"File {dataset.Name} not found.")
-                    return redirect('datasets')
-                end_time = time.time()
-                fetch_time = end_time - start_time
-                response = FileResponse(file_obj, as_attachment=True, filename=dataset.Name)
-                return response   
+            except (OSError, PyMongoError):
+                logging.exception("Dataset download failed")
+                messages.error(request, f"File {dataset.Name} could not be read.")
+                return redirect('datasets')
+            if file_obj is None:
+                messages.info(request, f"File {dataset.Name} not found.")
+                return redirect('datasets')
+            return FileResponse(file_obj, as_attachment=True, filename=dataset.Name)
 
-        except Exception as e:
-            messages.error(request, "No Datastore Connected")
-            return redirect('datasets') 
+        else:
+            error = upload_dataset(request)
+            if error:
+                messages.error(request, error)
 
-    # Query the Metadata table for different categories
-    public_datasets = Datasets.objects.filter(Repository='public')
-    private_datasets = Datasets.objects.filter(Username=user_instance, Repository='private')
-    favorite_datasets = Datasets.objects.filter(Username=user_instance, Repository='favorites')
-    datastores = Datastores.objects.all()
+        return redirect('datasets')  # Redirect to avoid resubmission of form
 
     context = {
-        'public_datasets': public_datasets,
-        'private_datasets': private_datasets,
-        'favorite_datasets': favorite_datasets,
-        'datastores': datastores,
-        'username': username,  # Include username in the context
-        'upload_time': upload_time,
-        'user_instance': request.user,  # Current logged-in user
-
+        'public_datasets': Datasets.objects.filter(Repository='public'),
+        'private_datasets': Datasets.objects.filter(Username=request.user, Repository='private'),
+        'favorite_datasets': visible.filter(FavoritedBy=request.user),
+        'datastores': Datastores.objects.all(),
+        'username': request.user.username,  # Include username in the context
     }
 
     return render(request, 'datasets.html', context)
 
 @login_required
 def workspaces(request):
-    username = request.user.username
-    user_instance = User.objects.get(username=username)
     # Query the Metadata table for different categories
     public_datasets = Datasets.objects.filter(Repository='public')
-    private_datasets = Datasets.objects.filter(Username=user_instance, Repository='private')
-    favorite_datasets = Datasets.objects.filter(Username=user_instance, Repository='favorites')
+    private_datasets = Datasets.objects.filter(Username=request.user, Repository='private')
+    favorite_datasets = visible_datasets(request.user).filter(FavoritedBy=request.user)
 
     # Create a dictionary to pass the datasets to the template
     datasets = {
@@ -277,7 +273,8 @@ def workspaces(request):
 
     context = {
         'datasets': datasets,
-        'username': username  # Include username in the context
+        'username': request.user.username,  # Include username in the context
+        'vite_ready': settings.VITE_READY
     }
 
     return render(request, 'workspaces.html', context)

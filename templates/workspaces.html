@@ -44,8 +44,12 @@
             </div>
         </div>
         
+        {% if vite_ready %}
         {% vite_hmr_client %}
         {% vite_asset 'js/main.js' %}
+        {% else %}
+        <div class="alert alert-warning" role="alert">The visualization front end is not built. Run <code>npm run build</code> and restart the server.</div>
+        {% endif %}
 
         <div id="app"></div>  
     </div>
@@ -69,6 +73,38 @@
         </div>
     </div>
 </div>
+
+<!-- Cloned into the modal. Dataset names are user input, so keep them out of the script below. -->
+<template id="visualizationOptionsTemplate">
+    <h4>Select Visualization Type</h4>
+    <div class="form-check">
+        <input class="form-check-input" type="radio" name="visualizationType" id="scatterPlot" value="scatter">
+        <label class="form-check-label" for="scatterPlot">
+            Scatter Plot
+        </label>
+    </div>
+    <div class="form-check">
+        <input class="form-check-input" type="radio" name="visualizationType" id="histogram" value="histogram">
+        <label class="form-check-label" for="histogram">
+            Histogram
+        </label>
+    </div>
+
+    <!-- Dataset selection -->
+    <div class="mb-3">
+        <label for="datasetSelect" class="form-label">Choose Dataset</label>
+        <select class="form-select" id="datasetSelect">
+            <option value="" selected disabled>Select dataset...</option>
+            {% for category, files in datasets.items %}
+                <optgroup label="{{ category }}">
+                    {% for file in files %}
+                        <option value="{{ file.Name }}" data-uuid="{{ file.UUID  }}">{{ file.Name }}</option>
+                    {% endfor %}
+                </optgroup>
+            {% endfor %}
+        </select>
+    </div>
+</template>
 
 <!-- Footer-->
 <footer class="footer py-4">
@@ -97,7 +133,7 @@
 <script>
     $(document).ready(function()
     {
-        var username = "{{ username }}"; // Replace with how your backend provides the username
+        var username = "{{ username|escapejs }}"; // Replace with how your backend provides the username
 
         // Initialize WebSocket connection to Trame server
         var ws = new WebSocket('ws://localhost:8080/ws'); // Adjust URL to your Trame server
@@ -152,38 +188,7 @@
             modal.show();
 
             // Populate the modal with visualization options
-            var visualizationOptions = `
-                <h4>Select Visualization Type</h4>
-                <div class="form-check">
-                    <input class="form-check-input" type="radio" name="visualizationType" id="scatterPlot" value="scatter">
-                    <label class="form-check-label" for="scatterPlot">
-                        Scatter Plot
-                    </label>
-                </div>
-                <div class="form-check">
-                    <input class="form-check-input" type="radio" name="visualizationType" id="histogram" value="histogram">
-                    <label class="form-check-label" for="histogram">
-                        Histogram
-                    </label>
-                </div>
-
-                <!-- Dataset selection -->
-                <div class="mb-3">
-                    <label for="datasetSelect" class="form-label">Choose Dataset</label>
-                    <select class="form-select" id="datasetSelect">
-                        <option value="" selected disabled>Select dataset...</option>
-                        {% for category, files in datasets.items %}
-                            <optgroup label="{{ category }}">
-                                {% for file in files %}
-                                    <option value="{{ file.Name }}" data-uuid="{{ file.UUID  }}">{{ file.Name }}</option>
-                                {% endfor %}
-                            </optgroup>
-                        {% endfor %}
-                    </select>
-                </div>
-            `;
-
-            $('.modal-body').html(visualizationOptions);
+            $('.modal-body').html(document.getElementById('visualizationOptionsTemplate').content.cloneNode(true));
         });
 
         // Handle Submit button click

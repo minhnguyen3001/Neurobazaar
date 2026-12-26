@@ -90,17 +90,25 @@
                             <td class="text-center">{{ file.Description }}</td>
                             <td class="text-center">
                                 <!-- Like Button -->
-                                <button class="like-button btn btn-outline-success me-1" onclick="likeFile('{{ file.UUID }}')">
-                                    <i class="fas fa-thumbs-up"></i>
-                                </button>
-                                <!-- Dislike Button -->
-                                <button class="dislike-button btn btn-outline-danger me-1" onclick="dislikeFile('{{ file.UUID }}')">
-                                    <i class="fas fa-thumbs-down"></i>
-                                </button>
-                                <!-- Delete Button -->
                                 <form action="{% url 'datasets' %}" method="post" class="d-inline">
                                     {% csrf_token %}
-                                    <input type="hidden" name="delete_file" value="{{ file.UUID }}">
+                                    <input type="hidden" name="like_file" value="{{ file.UUID }}">
+                                    <button type="submit" class="like-button btn btn-outline-success me-1">
+                                        <i class="fas fa-thumbs-up"></i>
+                                    </button>
+                                </form>
+                                <!-- Dislike Button -->
+                                <form action="{% url 'datasets' %}" method="post" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="dislike_file" value="{{ file.UUID }}">
+                                    <button type="submit" class="dislike-button btn btn-outline-danger me-1">
+                                        <i class="fas fa-thumbs-down"></i>
+                                    </button>
+                                </form>
+                                <!-- Remove From Favorites Button -->
+                                <form action="{% url 'datasets' %}" method="post" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="remove_from_favorites" value="{{ file.UUID }}">
                                     <button type="submit" class="delete-button btn btn-outline-danger me-1">
                                         <i class="fas fa-trash"></i>
                                     </button>
@@ -141,13 +149,21 @@
                             <td class="text-center">{{ file.Description }}</td>
                             <td class="text-center">
                                 <!-- Like Button -->
-                                <button class="like-button btn btn-outline-success me-1" onclick="likeFile('{{ file.UUID }}')">
-                                    <i class="fas fa-thumbs-up"></i>
-                                </button>
+                                <form action="{% url 'datasets' %}" method="post" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="like_file" value="{{ file.UUID }}">
+                                    <button type="submit" class="like-button btn btn-outline-success me-1">
+                                        <i class="fas fa-thumbs-up"></i>
+                                    </button>
+                                </form>
                                 <!-- Dislike Button -->
-                                <button class="dislike-button btn btn-outline-danger me-1" onclick="dislikeFile('{{ file.UUID }}')">
-                                    <i class="fas fa-thumbs-down"></i>
-                                </button>
+                                <form action="{% url 'datasets' %}" method="post" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="dislike_file" value="{{ file.UUID }}">
+                                    <button type="submit" class="dislike-button btn btn-outline-danger me-1">
+                                        <i class="fas fa-thumbs-down"></i>
+                                    </button>
+                                </form>
                                 <!-- Favourite Button -->
                                 <form action="{% url 'datasets' %}" method="post" class="d-inline">
                                     {% csrf_token %}
@@ -199,13 +215,21 @@
                             <td class="text-center">{{ file.Description }}</td>
                             <td class="text-center">
                                 <!-- Like Button -->
-                                <button class="like-button btn btn-outline-success me-1" onclick="likeFile('{{ file.UUID }}')">
-                                    <i class="fas fa-thumbs-up"></i>
-                                </button>
+                                <form action="{% url 'datasets' %}" method="post" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="like_file" value="{{ file.UUID }}">
+                                    <button type="submit" class="like-button btn btn-outline-success me-1">
+                                        <i class="fas fa-thumbs-up"></i>
+                                    </button>
+                                </form>
                                 <!-- Dislike Button -->
-                                <button class="dislike-button btn btn-outline-danger me-1" onclick="dislikeFile('{{ file.UUID }}')">
-                                    <i class="fas fa-thumbs-down"></i>
-                                </button>
+                                <form action="{% url 'datasets' %}" method="post" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="dislike_file" value="{{ file.UUID }}">
+                                    <button type="submit" class="dislike-button btn btn-outline-danger me-1">
+                                        <i class="fas fa-thumbs-down"></i>
+                                    </button>
+                                </form>
                                 <!-- Favourite Button -->
                                 <form action="{% url 'datasets' %}" method="post" class="d-inline">
                                     {% csrf_token %}
@@ -214,8 +238,8 @@
                                         <i class="fas fa-star"></i>
                                     </button>
                                 </form>
-                                <!-- Delete Button (Visible only for the owner) -->
-                                {% if user_instance == file.Username %}
+                                <!-- Delete Button (Visible only for the owner and superusers) -->
+                                {% if user == file.Username or user.is_superuser %}
                                 <form action="{% url 'datasets' %}" method="post" class="d-inline">
                                     {% csrf_token %}
                                     <input type="hidden" name="delete_file" value="{{ file.UUID }}">

@@ -12,7 +12,9 @@ https://docs.djangoproject.com/en/1.11/ref/settings/
 
 import os
 import pathlib
-# from .datastore_manager import getDataStoreManager
+
+from django.core.exceptions import ImproperlyConfigured
+from django.core.management.utils import get_random_secret_key
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = pathlib.Path(__file__).resolve().parent.parent
@@ -20,13 +22,19 @@ BASE_DIR = pathlib.Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/1.11/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = '&g8%=&x32rr#kxt_h0fb6thxezqm5e52$bm2r%5$b#b8^qvr=*'
-
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DJANGO_DEBUG') == '1'
 
-ALLOWED_HOSTS = []
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            'Set DJANGO_SECRET_KEY, or set DJANGO_DEBUG=1 for local development. See .env.example.')
+    # Changes on every start, which logs everyone out.
+    SECRET_KEY = get_random_secret_key()
+
+ALLOWED_HOSTS = [host.strip() for host in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',') if host.strip()]
 
 # Application definition
 
@@ -78,7 +86,7 @@ WSGI_APPLICATION = 'neurobazaar.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': os.path.join(BASE_DIR, 'db.sqlite3'),
+        'NAME': os.environ.get('NEUROBAZAAR_DB_PATH') or os.path.join(BASE_DIR, 'db.sqlite3'),
     }
 }
 
@@ -86,9 +94,12 @@ DATABASES = {
 
 DATASTORE = {
     'default': {
-        'PATH': os.path.join(BASE_DIR, 'datastore')
+        'PATH': os.environ.get('NEUROBAZAAR_DATASTORE_PATH') or os.path.join(BASE_DIR, 'datastore')
     }
 }
+
+# Largest dataset upload accepted
+MAX_UPLOAD_BYTES = int(os.environ.get('NEUROBAZAAR_MAX_UPLOAD_MB') or 100) * 1024 * 1024
 
 # Password validation
 # https://docs.djangoproject.com/en/1.11/ref/settings/#auth-password-validators
@@ -128,19 +139,25 @@ LOGIN_URL = '/login_register'
 STATIC_URL = '/static/'
 
 # Where ViteJS assets are built.
-DJANGO_VITE_ASSETS_PATH = BASE_DIR / "static" / "dist"
+VITE_ASSETS_PATH = BASE_DIR / "static" / "dist"
 
-# If use HMR or not.
-DJANGO_VITE_DEV_MODE = DEBUG
+DJANGO_VITE = {
+    'default': {
+        # With DEBUG on, assets come from the Vite dev server (http://localhost:5173).
+        'dev_mode': DEBUG,
+        'manifest_path': VITE_ASSETS_PATH / '.vite' / 'manifest.json',
+    }
+}
+
+# django-vite reads the manifest once at startup and raises when a page needs a missing one.
+VITE_READY = DEBUG or DJANGO_VITE['default']['manifest_path'].exists()
 
 # Name of static files folder (after called python manage.py collectstatic)
 STATIC_ROOT = BASE_DIR / "collectedstatic"
 
-DJANGO_VITE_DEV_SERVER_URL = 'http://localhost:5173/'
-
-# Include both DJANGO_VITE_ASSETS_PATH and STATIC folder into STATICFILES_DIRS
+# Include both VITE_ASSETS_PATH and STATIC folder into STATICFILES_DIRS
 STATICFILES_DIRS = [
-    DJANGO_VITE_ASSETS_PATH,
+    VITE_ASSETS_PATH,
     os.path.join(BASE_DIR, "static")
 ]
 
