@@ -15,6 +15,7 @@ from pymongo.errors import PyMongoError
 from home.models import Datasets, Datastores, LocalFSDatastores, MongoDBDatastores
 from neurobazaar.services.analysis.calibration import describe_model, summarize_confidence
 from neurobazaar.services.analysis.classification import count_matrix, describe_classes, summarize_model
+from neurobazaar.services.analysis.drift import chart as drift_chart, compare, load_columns
 from neurobazaar.services.analysis.embedding import (MAX_TSNE_POINTS, color_options, default_color, describe_colors,
                                                      load_features, project)
 from neurobazaar.services.analysis.loader import InvalidResults, load_results
@@ -361,6 +362,50 @@ def dataset_overview(request, dataset_id):
         'other_columns': [column for column in table['columns'] if column['top']],
         'correlation': correlate(table['columns']), 'missing_spellings': MISSING[1:],
     })
+
+@login_required
+def dataset_compare(request, dataset_id):
+    visible = visible_datasets(request.user)
+    dataset = get_dataset_or_404(visible, dataset_id)  # The reference file
+    others = visible.filter(Name__iendswith='.csv').exclude(UUID=dataset.UUID)
+    context = {'dataset': dataset, 'username': request.user.username,
+               'others': others.select_related('Username').order_by('Name', 'Created')}
+    if 'with' not in request.GET:
+        return render(request, 'compare.html', context)
+    current = context['current'] = get_dataset_or_404(visible, request.GET['with'])
+
+    # shortcut: both files are held in memory at once, so this page needs about twice the memory of the others.
+    # Read them a few columns at a time when large files run out of memory
+    tables, problems = [], []
+    for role, file in (('reference', dataset), ('current', current)):
+        table, errors = read_dataset(file, load_columns, settings.ANALYSIS_MAX_ROWS, settings.ANALYSIS_MAX_COLUMNS,
+                                     settings.ANALYSIS_MAX_CELLS)
+        tables.append(table)
+        if errors:
+            problems.append({'role': role, 'name': file.Name, 'errors': errors})
+    if problems:
+        return render(request, 'compare.html', {**context, 'problems': problems})
+
+    reference, new = tables
+    result = compare(reference, new)
+    compared = [column for column in result['columns'] if column['kind']]
+    context.update({
+        'result': result, 'compared': compared, 'reference_rows': reference['n_rows'], 'current_rows': new['n_rows'],
+        'blank_lines': reference['blank_lines'] + new['blank_lines'],
+        'skipped': [column for column in result['columns'] if not column['kind']],
+        'notes': [(column['name'], note) for column in result['columns'] for note in column['notes']],
+    })
+    if compared:
+        # Selected by position, because a name can be any text
+        by_position = {str(i): column for i, column in enumerate(compared)}
+        selected = context['selected'] = by_position.get(request.GET.get('column'), compared[0])
+        name = selected['name']
+        data = drift_chart(reference['columns'][name], new['columns'][name], selected['kind'])
+        if selected['kind'] == 'categorical':
+            context['categories'] = data['rows']
+        else:
+            context['chart_data'] = data and {'name': name, **data}
+    return render(request, 'compare.html', context)
 
 @login_required
 def dataset_embedding(request, dataset_id):

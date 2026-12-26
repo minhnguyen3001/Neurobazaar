@@ -31,6 +31,7 @@ Runs on your own machine. No API keys, no paid services. It is under active deve
 | | |
 |---|---|
 | 🔎 **Explore a dataset** | Column types, missing values, duplicates, statistics, outlier candidates, distributions, correlations and scatter plots of any CSV file. |
+| 🔁 **Compare two datasets** | Which columns drifted between a reference and a current file: PSI, Kolmogorov-Smirnov test, missing values, new categories and overlaid distributions. |
 | 🚨 **Score OOD detectors** | AUROC, AUPR and FPR at 95% TPR, score histograms, ROC and precision-recall curves, an adjustable threshold, methods side by side. |
 | 🎯 **Compare classifiers** | Accuracy, balanced accuracy, precision, recall and F1 overall and per class, with confusion matrices. |
 | 🌡️ **Check confidence** | Reliability diagrams, calibration errors, Brier score and accuracy at confidence thresholds. |

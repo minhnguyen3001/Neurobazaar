@@ -113,9 +113,10 @@
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </form>
-                                <!-- Explore, Analyze and Embedding Buttons -->
+                                <!-- Explore, Compare, Analyze and Embedding Buttons -->
                                 {% if file.Name|lower|slice:"-4:" == ".csv" %}
                                 <a href="{% url 'dataset_overview' file.UUID %}" class="btn btn-outline-primary me-1">Explore</a>
+                                <a href="{% url 'dataset_compare' file.UUID %}" class="btn btn-outline-primary me-1">Compare</a>
                                 <a href="{% url 'dataset_analysis' file.UUID %}" class="btn btn-outline-primary me-1">Analyze</a>
                                 <a href="{% url 'dataset_embedding' file.UUID %}" class="btn btn-outline-primary me-1">Embedding</a>
                                 {% endif %}
@@ -186,9 +187,10 @@
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </form>
-                                <!-- Explore, Analyze and Embedding Buttons -->
+                                <!-- Explore, Compare, Analyze and Embedding Buttons -->
                                 {% if file.Name|lower|slice:"-4:" == ".csv" %}
                                 <a href="{% url 'dataset_overview' file.UUID %}" class="btn btn-outline-primary me-1">Explore</a>
+                                <a href="{% url 'dataset_compare' file.UUID %}" class="btn btn-outline-primary me-1">Compare</a>
                                 <a href="{% url 'dataset_analysis' file.UUID %}" class="btn btn-outline-primary me-1">Analyze</a>
                                 <a href="{% url 'dataset_embedding' file.UUID %}" class="btn btn-outline-primary me-1">Embedding</a>
                                 {% endif %}
@@ -260,9 +262,10 @@
                                     </button>
                                 </form>
                                 {% endif %}
-                                <!-- Explore, Analyze and Embedding Buttons -->
+                                <!-- Explore, Compare, Analyze and Embedding Buttons -->
                                 {% if file.Name|lower|slice:"-4:" == ".csv" %}
                                 <a href="{% url 'dataset_overview' file.UUID %}" class="btn btn-outline-primary me-1">Explore</a>
+                                <a href="{% url 'dataset_compare' file.UUID %}" class="btn btn-outline-primary me-1">Compare</a>
                                 <a href="{% url 'dataset_analysis' file.UUID %}" class="btn btn-outline-primary me-1">Analyze</a>
                                 <a href="{% url 'dataset_embedding' file.UUID %}" class="btn btn-outline-primary me-1">Embedding</a>
                                 {% endif %}

@@ -1,4 +1,4 @@
-// SVG helpers shared by the charts of templates/analysis.html, overview.html and embedding.html
+// SVG helpers shared by the charts of templates/analysis.html, overview.html, compare.html and embedding.html
 const analysisCharts = (function () {
     const BLUE = '#2a78d6';
     const ORANGE = '#eb6834';

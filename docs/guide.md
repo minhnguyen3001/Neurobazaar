@@ -13,6 +13,17 @@ Upload any comma-separated CSV file with a header row on the Datasets page and c
 
 To try it, upload `examples/data/wine.csv` (see [example files](../examples/README.md)).
 
+## Comparing Two Datasets
+
+Click **Compare** in the row of a CSV file, choose a second one and click **Compare**. The file whose row you clicked is the reference, such as the data a model was trained on. The second one is the current file. The page compares the columns that have the same name in both, largest drift first, lists the columns it could not compare and why, and charts one column.
+
+- **PSI** (population stability index): 0 means the same distribution. Below 0.1 is shown as small, from 0.25 as large and in between as moderate. These are a rule of thumb, not a test.
+- **KS** (Kolmogorov-Smirnov, numeric columns): a small p-value with many rows can be a tiny difference, and among many columns some small p-values occur by chance.
+- Check how many values were compared: the PSI of a few dozen rows can be chance.
+- Labels and predictions (`y_true`, `is_ood`, `y_pred*`) are compared as categories. A column with more than 50 distinct values in the two files together is not compared as categories.
+
+To try it, split `examples/data/wine.csv` into two files (see [example files](../examples/README.md)).
+
 ## Exploring an Embedding
 
 Click **Embedding** in the row of a CSV file to see its samples in two dimensions. Click a point, or use the list, to see its row, its nearest neighbors in the original feature space and, for square `pixel_0` ... `pixel_N` columns, its image.
