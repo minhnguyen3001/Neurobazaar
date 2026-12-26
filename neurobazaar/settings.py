@@ -101,6 +101,9 @@ DATASTORE = {
 # Largest dataset upload accepted
 MAX_UPLOAD_BYTES = int(os.environ.get('NEUROBAZAAR_MAX_UPLOAD_MB') or 100) * 1024 * 1024
 
+# Parsed files kept in memory by each server process, counted by the size of the files. 0 keeps none.
+PARSED_FILES_MAX_BYTES = int(os.environ.get('NEUROBAZAAR_CACHE_MB') or 50) * 1024 * 1024
+
 # Largest file the analysis, overview and embedding pages read
 ANALYSIS_MAX_ROWS = int(os.environ.get('NEUROBAZAAR_ANALYSIS_MAX_ROWS') or 1_000_000)
 ANALYSIS_MAX_METHODS = 20  # Score columns, and separately prediction columns

@@ -57,11 +57,11 @@ class SettingsTests(SimpleTestCase):
 
     def test_environment_values_are_used(self):
         result = self.load_settings(
-            'print(s.DEBUG, s.SECRET_KEY, s.ALLOWED_HOSTS, s.MAX_UPLOAD_BYTES)',
+            'print(s.DEBUG, s.SECRET_KEY, s.ALLOWED_HOSTS, s.MAX_UPLOAD_BYTES, s.PARSED_FILES_MAX_BYTES)',
             DJANGO_SECRET_KEY='from-env', DJANGO_ALLOWED_HOSTS='a.example, b.example',
-            NEUROBAZAAR_MAX_UPLOAD_MB='2')
+            NEUROBAZAAR_MAX_UPLOAD_MB='2', NEUROBAZAAR_CACHE_MB='0')
         self.assertEqual(result.stdout.strip(),
-                         "False from-env ['a.example', 'b.example'] 2097152", result.stderr)
+                         "False from-env ['a.example', 'b.example'] 2097152 0", result.stderr)
 
 
 class AppTestCase(TestCase):

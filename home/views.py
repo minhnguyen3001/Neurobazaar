@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 from django.conf import settings
 from django.http import FileResponse, Http404
@@ -15,6 +16,7 @@ from django.db.models import F, Q
 from django.db.models.deletion import ProtectedError
 from pymongo.errors import PyMongoError
 from home.models import Datasets, Datastores, LocalFSDatastores, MongoDBDatastores
+from neurobazaar.services import parsed_files
 from neurobazaar.services.analysis.calibration import describe_model, summarize_confidence
 from neurobazaar.services.analysis.classification import count_matrix, describe_classes, summarize_model
 from neurobazaar.services.analysis.drift import chart as drift_chart, compare, load_columns
@@ -194,13 +196,19 @@ def open_dataset(dataset):
     return file_obj, None
 
 def read_dataset(dataset, load, *limits):
-    """Returns (what load makes of the file, None), or (None, the problems to show)."""
+    """Returns (what load makes of the file, None), or (None, the problems to show).
+
+    The result can be shared with other requests, so it must not be changed.
+    """
     file_obj, error = open_dataset(dataset)
     if error:
         return None, [error]
-    # shortcut: the file is parsed again on every request, cache the result when large files feel slow
     try:
-        return load(file_obj, *limits), None
+        with file_obj:
+            size = file_obj.seek(0, os.SEEK_END)
+            file_obj.seek(0)
+            # A stored file never changes, so its UUID stands for its contents
+            return parsed_files.get_or_parse((dataset.UUID, load, limits), size, lambda: load(file_obj, *limits)), None
     except InvalidResults as e:
         return None, e.args
     except (OSError, PyMongoError):
@@ -396,8 +404,8 @@ def dataset_compare(request, dataset_id):
         return render(request, 'compare.html', context)
     current = context['current'] = get_dataset_or_404(visible, request.GET['with'])
 
-    # shortcut: both files are held in memory at once, so this page needs about twice the memory of the others.
-    # Read them a few columns at a time when large files run out of memory
+    # shortcut: both files are held in memory at once, even without the cache of parsed files, so this page needs about
+    # twice the memory of the others. Read them a few columns at a time when large files run out of memory
     tables, problems = [], []
     for role, file in (('reference', dataset), ('current', current)):
         table, errors = read_dataset(file, load_columns, settings.ANALYSIS_MAX_ROWS, settings.ANALYSIS_MAX_COLUMNS,
